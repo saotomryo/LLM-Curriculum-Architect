@@ -32,7 +32,8 @@ class AutoRLManager:
         adapter: SemanticAdapter,
         llm_client: LLMClient,
         output_dir: str = "./output",
-        total_timesteps_per_task: int = 10000
+        total_timesteps_per_task: int = 10000,
+        resume: bool = False
     ):
         """
         Args:
@@ -41,12 +42,15 @@ class AutoRLManager:
             llm_client: LLMクライアント
             output_dir: 出力ディレクトリ
             total_timesteps_per_task: 各タスクの学習ステップ数
+            resume: 以前の進捗から再開するかどうか
         """
         self.env = env
         self.adapter = adapter
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.total_timesteps_per_task = total_timesteps_per_task
+        self.resume = resume
+        self.progress_file = self.output_dir / "progress.json"
         
         # Brain Moduleの初期化
         self.planner = Planner(llm_client)
@@ -76,29 +80,57 @@ class AutoRLManager:
         print("=" * 80)
         print(f"目標: {grand_goal}\n")
         
-        # 1. 目標分解
-        print("【Phase 1】目標を分解しています...")
-        environment_info = {
-            "available_variables": self.adapter.get_semantics(),
-            "variable_descriptions": self.adapter.get_semantics_description()
-        }
-        curriculum = self.planner.plan(grand_goal, environment_info)
+        curriculum = []
         
-        print(f"\n{len(curriculum)}個のサブゴールに分解しました:")
-        for i, subgoal in enumerate(curriculum, 1):
-            print(f"  {i}. {subgoal.name}")
-            print(f"     {subgoal.description}")
-        print()
+        # レジューム機能: 進捗の読み込み
+        if self.resume and self.progress_file.exists():
+            print("以前の進捗を読み込んでいます...")
+            curriculum = self._load_progress()
+            if curriculum:
+                print(f"進捗を復元しました: {len(curriculum)}個のサブゴール")
+        
+        # カリキュラムがない場合（初回または読み込み失敗）は新規作成
+        if not curriculum:
+            # 1. 目標分解
+            print("【Phase 1】目標を分解しています...")
+            environment_info = {
+                "available_variables": self.adapter.get_semantics(),
+                "variable_descriptions": self.adapter.get_semantics_description()
+            }
+            curriculum = self.planner.plan(grand_goal, environment_info)
+            
+            print(f"\n{len(curriculum)}個のサブゴールに分解しました:")
+            for i, subgoal in enumerate(curriculum, 1):
+                print(f"  {i}. {subgoal.name}")
+                print(f"     {subgoal.description}")
+            print()
+            
+            # 初期進捗を保存
+            self._save_progress(curriculum)
         
         # 2. カリキュラム実行ループ
         for task_idx, task in enumerate(curriculum, 1):
             print("=" * 80)
             print(f"【Phase {task.phase}】{task.name}")
             print("=" * 80)
+            
+            if task.completed:
+                print("✓ このフェーズは既に完了しています。スキップします。\n")
+                
+                # 完了済みタスクのモデルをロードして、継続学習の準備をする
+                checkpoint_path = self.output_dir / f"phase{task.phase}_success.zip"
+                if checkpoint_path.exists():
+                    try:
+                        self.executor.load_checkpoint(str(checkpoint_path))
+                        print(f"  チェックポイントをロードしました: {checkpoint_path}")
+                    except Exception as e:
+                        print(f"  警告: チェックポイントのロードに失敗しました: {e}")
+                continue
+            
             print(f"説明: {task.description}")
             print(f"成功基準: {task.success_criteria}\n")
             
-            success = self._execute_task_loop(task, task_idx)
+            success = self._execute_task_loop(task, task_idx, curriculum)
             
             if success:
                 print(f"\n✓ Phase {task.phase} を完了しました！\n")
@@ -117,14 +149,51 @@ class AutoRLManager:
         
         # 知識ベースを保存
         self._save_knowledge_base()
+        
+        # 完了したら進捗ファイルを削除（オプション）
+        # if self.progress_file.exists():
+        #     self.progress_file.unlink()
+
+    def _save_progress(self, curriculum: list):
+        """現在の進捗（カリキュラムの状態）をJSONに保存する"""
+        data = {
+            "subgoals": [sg.to_dict() for sg in curriculum],
+            "knowledge_base": self.knowledge_base
+        }
+        with open(self.progress_file, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        # print(f"進捗を保存しました: {self.progress_file}")
+
+    def _load_progress(self) -> list:
+        """進捗ファイルからカリキュラムを復元する"""
+        try:
+            with open(self.progress_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            
+            # カリキュラムの復元
+            curriculum = [SubGoal.from_dict(sg_data) for sg_data in data.get("subgoals", [])]
+            
+            # 知識ベースの復元（もしあれば）
+            if "knowledge_base" in data:
+                # 辞書のキーが文字列になっているため、必要に応じて型変換などはここで行う
+                # 今回は単純に代入
+                kb_data = data["knowledge_base"]
+                # 既存の構造を維持しつつ更新
+                self.knowledge_base.update(kb_data)
+                
+            return curriculum
+        except Exception as e:
+            print(f"進捗の読み込みに失敗しました: {e}")
+            return []
     
-    def _execute_task_loop(self, task: SubGoal, task_idx: int) -> bool:
+    def _execute_task_loop(self, task: SubGoal, task_idx: int, curriculum: list) -> bool:
         """
         単一のサブゴールに対する学習ループを実行する。
         
         Args:
             task: 実行するサブゴール
             task_idx: タスクのインデックス
+            curriculum: 全体のカリキュラム（進捗保存用）
             
         Returns:
             成功したかどうか
@@ -147,6 +216,9 @@ class AutoRLManager:
         while not task.completed and task.attempts < task.max_attempts:
             attempt = task.attempts + 1
             print(f"\n--- 試行 {attempt}/{task.max_attempts} ---")
+            
+            # 進捗を保存（試行回数が増えたため）
+            self._save_progress(curriculum)
             
             # 1. 報酬関数コード生成
             print("報酬関数を生成しています...")
@@ -184,6 +256,7 @@ class AutoRLManager:
                 print(f"エラー: 学習中にエラーが発生しました: {e}")
                 feedback = f"学習中にエラーが発生しました: {e}\n報酬関数を修正してください。"
                 task.attempts += 1
+                self._save_progress(curriculum)  # エラー時も進捗保存
                 continue
             
             # 3. 評価
@@ -220,10 +293,16 @@ class AutoRLManager:
                 checkpoint_path = self.executor.save_checkpoint(f"phase{task.phase}_success")
                 print(f"チェックポイントを保存しました: {checkpoint_path}")
                 
+                # 成功状態で進捗を保存
+                self._save_progress(curriculum)
+                
                 return True
             else:
                 # フィードバックを生成
                 feedback = self.evaluator.create_feedback(evaluation, training_stats)
+                
+                # 失敗状態で進捗を保存
+                self._save_progress(curriculum)
         
         return False
     

@@ -44,7 +44,7 @@ def get_llm_client():
     """APIキーに基づいてLLMクライアントを取得"""
     if os.getenv("GOOGLE_API_KEY"):
         print("✅ Gemini APIを使用します")
-        return GeminiClient(model="gemini-2.0-flash-exp")
+        return GeminiClient(model="gemini-2.5-flash")
     elif os.getenv("OPENAI_API_KEY"):
         print("✅ OpenAI APIを使用します")
         return OpenAIClient(model="gpt-4o")
@@ -55,6 +55,11 @@ def get_llm_client():
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="AutoRL-Agent 統合デモ")
+    parser.add_argument("--resume", action="store_true", help="以前の進捗から再開する")
+    args = parser.parse_args()
+    
     print("=" * 80)
     print("AutoRL-Agent 統合デモ: Hopper 自律学習")
     print("=" * 80)
@@ -80,7 +85,8 @@ def main():
         adapter=adapter,
         llm_client=llm_client,
         output_dir=output_dir,
-        total_timesteps_per_task=timesteps
+        total_timesteps_per_task=timesteps,
+        resume=args.resume
     )
     
     # 2. 目標の設定

@@ -5,7 +5,7 @@ Layer 1: Brain Layer - Planner
 """
 
 from typing import List, Dict, Any
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from autorl.brain.llm_client import LLMClient
 
 
@@ -21,6 +21,15 @@ class SubGoal:
     completed: bool = False
     attempts: int = 0
     max_attempts: int = 5
+
+    def to_dict(self) -> Dict[str, Any]:
+        """辞書形式に変換する"""
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'SubGoal':
+        """辞書からインスタンスを生成する"""
+        return cls(**data)
 
 
 class Planner:
