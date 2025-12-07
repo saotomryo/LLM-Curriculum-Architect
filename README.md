@@ -35,6 +35,30 @@ pip install -e ".[dev]"
 
 ## クイックスタート
 
+### Phase 2対応: AdapterFactoryを使用（推奨）
+
+```python
+from autorl.orchestrator.manager import AutoRLManager
+from autorl.adapter import create_adapter  # AdapterFactoryを使用
+from autorl.brain.llm_client import GeminiClient
+import gymnasium as gym
+
+# 環境の作成（CartPole、MuJoCoなど）
+env = gym.make("Hopper-v4")  # または "CartPole-v1"
+
+# Adapterを自動選択
+adapter = create_adapter("Hopper-v4")
+
+# LLMクライアントの初期化
+llm_client = GeminiClient(api_key="your-api-key")
+
+# AutoRLマネージャーの起動
+manager = AutoRLManager(env, adapter, llm_client)
+manager.run("Hopperロボットを前方に素早くホッピングさせる")
+```
+
+### Phase 1: 従来の方法（CartPole専用）
+
 ```python
 from autorl.orchestrator.manager import AutoRLManager
 from autorl.adapter.cartpole_adapter import CartPoleAdapter
@@ -53,10 +77,22 @@ manager = AutoRLManager(env, adapter, llm_client)
 manager.run("カートポールを200ステップ以上バランスさせる")
 ```
 
+## サポート環境
+
+### Phase 1 (完了)
+- ✅ **CartPole-v1**: 古典的な制御問題
+
+### Phase 2 (進行中)
+- ✅ **Hopper-v4**: 一本足ロボットのホッピング
+- ✅ **Walker2d-v4**: 二足歩行ロボット
+- ✅ **HalfCheetah-v4**: チーター型ロボットの走行
+- 🔄 **Unity ML-Agents**: 3D環境（計画中）
+
 ## 開発ロードマップ
 
 - [x] Phase 1: プロトタイプ (CartPole環境でのPoC)
-- [ ] Phase 2: マルチシミュレーター対応 (Unity ML-Agents)
+- [x] Phase 2-1: MuJoCo対応 (Hopper, Walker2d, HalfCheetah)
+- [ ] Phase 2-2: Unity ML-Agents対応
 - [ ] Phase 3: 自律化・ライブラリ化
 
 ## テスト
@@ -69,6 +105,8 @@ pytest tests/ -v --cov=autorl
 
 LLM APIキーなしで、事前定義された報酬関数を使って学習を試すことができます：
 
+### CartPole環境
+
 ```bash
 python examples/cartpole_example.py
 ```
@@ -77,6 +115,26 @@ python examples/cartpole_example.py
 - CartPole環境でPPOアルゴリズムを使用して学習
 - 学習済みモデルを `output/demo/demo_model.zip` に保存
 - 学習結果の評価を実行
+
+### MuJoCo Hopper環境（Phase 2）
+
+```bash
+# デモモード（事前定義された報酬関数）
+python examples/mujoco_hopper_example.py --mode demo
+
+# 環境比較モード（複数のMuJoCo環境を確認）
+python examples/mujoco_hopper_example.py --mode compare
+
+# LLMモード（APIキー必要）
+python examples/mujoco_hopper_example.py --mode llm
+```
+
+**注意**: MuJoCo環境を使用するには、以下のインストールが必要です：
+```bash
+pip install mujoco
+pip install 'gymnasium[mujoco]'
+```
+
 
 ## 学習結果の可視化
 

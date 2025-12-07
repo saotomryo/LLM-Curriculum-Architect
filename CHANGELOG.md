@@ -7,11 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Planned for Phase 2
+### Planned for Phase 2-2
 - Unity ML-Agents adapter
-- MuJoCo adapter
 - Isaac Gym adapter
-- Multi-environment support
 
 ### Planned for Phase 3
 - Dynamic network architecture design by LLM
@@ -19,6 +17,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Catastrophic forgetting prevention
 - Advanced evaluation metrics
 - pip package distribution
+
+## [0.2.0] - 2025-12-07
+
+### Added - Phase 2-1 Complete (MuJoCo Support)
+
+#### Abstraction Layer Extensions
+- **MuJoCoAdapter**: Universal adapter for MuJoCo environments
+  - Support for Hopper-v4, Walker2d-v4, HalfCheetah-v4
+  - YAML-based configuration system for flexible environment mapping
+  - Automatic derived variable calculation
+  - Handles both `velocity_x` and `torso_velocity_x` naming conventions
+- **AdapterFactory**: Automatic adapter selection based on environment name
+  - Case-insensitive environment name matching
+  - Version number handling (e.g., -v1, -v4)
+  - Custom adapter registration support
+  - `create_adapter()` convenience function
+
+#### Examples
+- `mujoco_hopper_example.py`: Comprehensive MuJoCo Hopper example
+  - Demo mode with pre-defined reward function
+  - LLM mode for automatic reward generation
+  - Compare mode to test multiple environments
+  - Hopper-specific reward function design
+
+#### Testing
+- 25 new tests for Phase 2
+  - 11 tests for MuJoCoAdapter
+  - 14 tests for AdapterFactory
+- **Total: 55 tests, all passing (100% success rate)**
+
+#### Documentation
+- Updated `README.md` with Phase 2 content
+  - AdapterFactory usage examples
+  - Supported environments list
+  - MuJoCo installation instructions
+- Updated development roadmap
+- `PHASE2_MULTI_SIMULATOR.md`: Phase 2 design document
+
+#### Dependencies
+- Added `pyyaml>=6.0`
+- Added `mujoco>=2.3.0`
+- Added `gymnasium[mujoco]>=0.29.0`
+
+### Performance
+- MuJoCo Hopper: Successfully learns forward hopping
+- Test execution: <2 seconds for all 55 tests
+
+### Statistics
+- Total lines of code: ~3,500 (+1,200 from Phase 1)
+- Number of modules: 17 (+3 from Phase 1)
+- Number of test cases: 55 (+25 from Phase 1)
+- Supported environments: 4 (CartPole + 3 MuJoCo)
 
 ## [0.1.0] - 2025-12-07
 
@@ -106,11 +156,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Version History
 
+- **0.2.0** (2025-12-07): Phase 2-1 complete - MuJoCo support (Hopper, Walker2d, HalfCheetah)
 - **0.1.0** (2025-12-07): Phase 1 complete - Prototype with CartPole
 - **0.0.0** (2025-12-07): Project initialization
 
 ## Future Versions
 
-- **0.2.0**: Phase 2 - Multi-simulator support
-- **0.3.0**: Phase 3 - Advanced autonomy features
+- **0.3.0**: Phase 2-2 - Unity ML-Agents support
+- **0.4.0**: Phase 3 - Advanced autonomy features
 - **1.0.0**: Production-ready release with pip distribution
