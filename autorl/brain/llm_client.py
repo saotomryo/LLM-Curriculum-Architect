@@ -61,11 +61,12 @@ class GeminiClient(LLMClient):
     Google Gemini APIを使用するクライアント。
     """
     
-    def __init__(self, api_key: Optional[str] = None, model_name: str = "gemini-pro"):
+    def __init__(self, api_key: Optional[str] = None, model_name: str = "gemini-pro", model: Optional[str] = None):
         """
         Args:
             api_key: Gemini APIキー（Noneの場合は環境変数から取得）
             model_name: 使用するモデル名
+            model: model_nameのエイリアス
         """
         try:
             import google.generativeai as genai
@@ -82,6 +83,10 @@ class GeminiClient(LLMClient):
                 "環境変数 GOOGLE_API_KEY を設定してください。"
             )
         
+        # model引数が指定された場合はmodel_nameを上書き
+        if model:
+            model_name = model
+            
         genai.configure(api_key=self.api_key)
         self.model = genai.GenerativeModel(model_name)
         self.model_name = model_name
@@ -160,11 +165,12 @@ class OpenAIClient(LLMClient):
     OpenAI APIを使用するクライアント（将来の拡張用）。
     """
     
-    def __init__(self, api_key: Optional[str] = None, model_name: str = "gpt-4"):
+    def __init__(self, api_key: Optional[str] = None, model_name: str = "gpt-4", model: Optional[str] = None):
         """
         Args:
             api_key: OpenAI APIキー
             model_name: 使用するモデル名
+            model: model_nameのエイリアス
         """
         try:
             import openai
@@ -181,6 +187,10 @@ class OpenAIClient(LLMClient):
                 "環境変数 OPENAI_API_KEY を設定してください。"
             )
         
+        # model引数が指定された場合はmodel_nameを上書き
+        if model:
+            model_name = model
+            
         openai.api_key = self.api_key
         self.model_name = model_name
         self.client = openai.OpenAI(api_key=self.api_key)
