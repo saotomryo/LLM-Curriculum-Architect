@@ -93,7 +93,8 @@ class RLExecutor:
         reward_code: str,
         adapter: SemanticAdapter,
         total_timesteps: int = 10000,
-        hyperparameters: Optional[Dict[str, Any]] = None
+        hyperparameters: Optional[Dict[str, Any]] = None,
+        network_config: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
         カスタム報酬関数を使用して学習を実行する。
@@ -103,6 +104,7 @@ class RLExecutor:
             adapter: 観測値を変換するアダプター
             total_timesteps: 学習ステップ数
             hyperparameters: PPOのハイパーパラメータ（オプション）
+            network_config: LLMが生成したネットワーク構成（オプション）
             
         Returns:
             学習結果の統計情報
@@ -139,11 +141,33 @@ class RLExecutor:
         
         # モデルの作成または読み込み
         if self.model is None or self.current_checkpoint is None:
-            self.model = PPO("MlpPolicy", vec_env, **default_params)
+            if network_config:
+                # LLMが提案したネットワーク構成を使用
+                print(f"動的ネットワーク構成を適用します: {network_config}")
+                
+                # 活性化関数の取得
+                activation_fn = self._get_activation_fn(network_config.get("activation_fn", "tanh"))
+                
+                # ポリシー引数の構築
+                policy_kwargs = {
+                    "net_arch": network_config.get("net_arch", [64, 64]),
+                    "activation_fn": activation_fn,
+                }
+                
+                # 学習率の上書き（network_configにある場合）
+                if "learning_rate" in network_config:
+                    default_params["learning_rate"] = network_config["learning_rate"]
+                
+                # モデルの作成
+                policy_type = network_config.get("policy_type", "MlpPolicy")
+                self.model = PPO(policy_type, vec_env, policy_kwargs=policy_kwargs, **default_params)
+            else:
+                # デフォルト構成を使用
+                self.model = PPO("MlpPolicy", vec_env, **default_params)
         else:
             # 既存のモデルを読み込んで継続学習
             self.model.set_env(vec_env)
-        
+            
         # コールバックの設定
         training_callback = TrainingCallback()
         
@@ -169,6 +193,19 @@ class RLExecutor:
               f"エピソード数={training_stats['num_episodes']}")
         
         return results
+            
+    def _get_activation_fn(self, name: str):
+        """活性化関数の名前からPyTorchのクラスを取得"""
+        import torch.nn as nn
+        
+        mapping = {
+            "tanh": nn.Tanh,
+            "relu": nn.ReLU,
+            "elu": nn.ELU,
+            "leaky_relu": nn.LeakyReLU,
+            "sigmoid": nn.Sigmoid
+        }
+        return mapping.get(name.lower(), nn.Tanh)
     
     def save_checkpoint(self, name: str = "best_model") -> str:
         """
