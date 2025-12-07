@@ -96,11 +96,22 @@ class MuJoCoAdapter(SemanticAdapter):
         elif env_name in self.DEFAULT_MAPPINGS:
             self.config = self.DEFAULT_MAPPINGS[env_name]
         else:
-            raise ValueError(
-                f"環境 '{env_name}' の設定が見つかりません。"
-                f"config_pathを指定するか、デフォルト環境を使用してください: "
-                f"{list(self.DEFAULT_MAPPINGS.keys())}"
-            )
+            # 大文字小文字を無視して検索
+            env_name_lower = env_name.lower()
+            matched_key = None
+            for key in self.DEFAULT_MAPPINGS.keys():
+                if key.lower() == env_name_lower:
+                    matched_key = key
+                    break
+            
+            if matched_key:
+                self.config = self.DEFAULT_MAPPINGS[matched_key]
+            else:
+                raise ValueError(
+                    f"環境 '{env_name}' の設定が見つかりません。"
+                    f"config_pathを指定するか、デフォルト環境を使用してください: "
+                    f"{list(self.DEFAULT_MAPPINGS.keys())}"
+                )
         
         self.observation_mapping = self.config["observation_mapping"]
     
