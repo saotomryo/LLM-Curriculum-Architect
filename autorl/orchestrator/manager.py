@@ -1,0 +1,232 @@
+"""
+Layer 2: Orchestrator Layer - AutoRL Manager
+
+システム全体を統括し、自律ループ（Plan-Code-Train-Eval）を制御するメインコントローラー。
+"""
+
+from typing import Optional, Dict, Any
+import gymnasium as gym
+from pathlib import Path
+import json
+
+from autorl.adapter.base import SemanticAdapter
+from autorl.brain.llm_client import LLMClient
+from autorl.brain.planner import Planner, SubGoal
+from autorl.brain.coder import Coder
+from autorl.brain.evaluator import Evaluator
+from autorl.executor.rl_executor import RLExecutor
+
+
+class AutoRLManager:
+    """
+    AutoRL-Agentのメインコントローラー。
+    
+    Plan-Code-Train-Evalの自律ループを制御し、
+    ユーザーが提示した目標を達成するまで学習を繰り返す。
+    """
+    
+    def __init__(
+        self,
+        env: gym.Env,
+        adapter: SemanticAdapter,
+        llm_client: LLMClient,
+        output_dir: str = "./output",
+        total_timesteps_per_task: int = 10000
+    ):
+        """
+        Args:
+            env: 学習環境
+            adapter: 環境に対応したSemanticAdapter
+            llm_client: LLMクライアント
+            output_dir: 出力ディレクトリ
+            total_timesteps_per_task: 各タスクの学習ステップ数
+        """
+        self.env = env
+        self.adapter = adapter
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.total_timesteps_per_task = total_timesteps_per_task
+        
+        # Brain Moduleの初期化
+        self.planner = Planner(llm_client)
+        self.coder = Coder(llm_client)
+        self.evaluator = Evaluator(llm_client)
+        
+        # Executorの初期化
+        self.executor = RLExecutor(env, str(self.output_dir))
+        
+        # 知識ベース（成功したパラメータの保存）
+        self.knowledge_base: Dict[str, Any] = {
+            "successful_rewards": [],
+            "hyperparameters": {},
+        }
+    
+    def run(self, grand_goal: str):
+        """
+        大きな目標を達成するための自律ループを実行する。
+        
+        Args:
+            grand_goal: ユーザーが提示した目標
+        """
+        print("=" * 80)
+        print("AutoRL-Agent を起動します")
+        print("=" * 80)
+        print(f"目標: {grand_goal}\n")
+        
+        # 1. 目標分解
+        print("【Phase 1】目標を分解しています...")
+        environment_info = {
+            "available_variables": self.adapter.get_semantics(),
+            "variable_descriptions": self.adapter.get_semantics_description()
+        }
+        curriculum = self.planner.plan(grand_goal, environment_info)
+        
+        print(f"\n{len(curriculum)}個のサブゴールに分解しました:")
+        for i, subgoal in enumerate(curriculum, 1):
+            print(f"  {i}. {subgoal.name}")
+            print(f"     {subgoal.description}")
+        print()
+        
+        # 2. カリキュラム実行ループ
+        for task_idx, task in enumerate(curriculum, 1):
+            print("=" * 80)
+            print(f"【Phase {task.phase}】{task.name}")
+            print("=" * 80)
+            print(f"説明: {task.description}")
+            print(f"成功基準: {task.success_criteria}\n")
+            
+            success = self._execute_task_loop(task, task_idx)
+            
+            if success:
+                print(f"\n✓ Phase {task.phase} を完了しました！\n")
+            else:
+                print(f"\n✗ Phase {task.phase} は最大試行回数に達しました。")
+                print("次のフェーズに進みます...\n")
+        
+        # 3. 最終評価
+        print("=" * 80)
+        print("すべてのフェーズが完了しました！")
+        print("=" * 80)
+        
+        # 最終モデルを保存
+        final_model_path = self.executor.save_checkpoint("final_model")
+        print(f"最終モデルを保存しました: {final_model_path}")
+        
+        # 知識ベースを保存
+        self._save_knowledge_base()
+    
+    def _execute_task_loop(self, task: SubGoal, task_idx: int) -> bool:
+        """
+        単一のサブゴールに対する学習ループを実行する。
+        
+        Args:
+            task: 実行するサブゴール
+            task_idx: タスクのインデックス
+            
+        Returns:
+            成功したかどうか
+        """
+        feedback: Optional[str] = None
+        
+        while not task.completed and task.attempts < task.max_attempts:
+            attempt = task.attempts + 1
+            print(f"\n--- 試行 {attempt}/{task.max_attempts} ---")
+            
+            # 1. 報酬関数コード生成
+            print("報酬関数を生成しています...")
+            reward_code = self.coder.generate_reward_function(
+                task_description=task.description,
+                available_vars=self.adapter.get_semantics(),
+                var_descriptions=self.adapter.get_semantics_description(),
+                feedback=feedback
+            )
+            
+            print("生成された報酬関数:")
+            print("-" * 40)
+            print(reward_code)
+            print("-" * 40)
+            
+            # コードを保存
+            code_path = self.output_dir / f"reward_phase{task.phase}_attempt{attempt}.py"
+            code_path.write_text(reward_code)
+            print(f"コードを保存しました: {code_path}\n")
+            
+            # 2. 学習実行
+            print(f"学習を開始します（{self.total_timesteps_per_task}ステップ）...")
+            try:
+                training_results = self.executor.train(
+                    reward_code=reward_code,
+                    adapter=self.adapter,
+                    total_timesteps=self.total_timesteps_per_task
+                )
+                
+                training_stats = training_results["training_stats"]
+                reward_stats = training_results["reward_stats"]
+                
+            except Exception as e:
+                print(f"エラー: 学習中にエラーが発生しました: {e}")
+                feedback = f"学習中にエラーが発生しました: {e}\n報酬関数を修正してください。"
+                task.attempts += 1
+                continue
+            
+            # 3. 評価
+            print("\n学習結果を評価しています...")
+            evaluation = self.evaluator.evaluate(
+                task_description=task.description,
+                success_criteria=task.success_criteria,
+                training_stats=training_stats,
+                reward_stats=reward_stats,
+                current_code=reward_code
+            )
+            
+            print(f"評価結果: {'成功' if evaluation.success else '失敗'}")
+            print(f"信頼度: {evaluation.confidence:.2f}")
+            print(f"理由: {evaluation.reasoning}")
+            
+            if not evaluation.success:
+                print(f"改善提案: {evaluation.suggestions}")
+            
+            # ステータス更新
+            self.planner.update_subgoal_status(task, evaluation.success)
+            
+            if evaluation.success:
+                # 成功した報酬関数を知識ベースに保存
+                self.knowledge_base["successful_rewards"].append({
+                    "phase": task.phase,
+                    "task": task.name,
+                    "code": reward_code,
+                    "stats": training_stats
+                })
+                
+                # チェックポイント保存
+                checkpoint_path = self.executor.save_checkpoint(f"phase{task.phase}_success")
+                print(f"チェックポイントを保存しました: {checkpoint_path}")
+                
+                return True
+            else:
+                # フィードバックを生成
+                feedback = self.evaluator.create_feedback(evaluation, training_stats)
+        
+        return False
+    
+    def _save_knowledge_base(self):
+        """知識ベースをJSONファイルとして保存する。"""
+        kb_path = self.output_dir / "knowledge_base.json"
+        
+        # コードは別ファイルに保存（JSONに含めない）
+        kb_for_json = {
+            "successful_rewards": [
+                {
+                    "phase": item["phase"],
+                    "task": item["task"],
+                    "stats": item["stats"]
+                }
+                for item in self.knowledge_base["successful_rewards"]
+            ],
+            "hyperparameters": self.knowledge_base["hyperparameters"]
+        }
+        
+        with open(kb_path, "w", encoding="utf-8") as f:
+            json.dump(kb_for_json, f, indent=2, ensure_ascii=False)
+        
+        print(f"知識ベースを保存しました: {kb_path}")

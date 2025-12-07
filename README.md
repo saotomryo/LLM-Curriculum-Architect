@@ -1,0 +1,109 @@
+# AutoRL-Agent
+
+大規模言語モデル（LLM）を「メタコントローラー」として組み込んだ、自律的な強化学習フレームワーク。
+
+## 概要
+
+AutoRL-Agentは、ユーザーが提示した「大きな目標」をLLMが解釈・分解し、各段階における「報酬関数の設計」「ハイパーパラメータ調整」「学習実行」「評価」のサイクルを自律的に回すことで、人間のエンジニアの手を介さずにタスク達成を目指します。
+
+### 主な特徴
+
+- **Semantic State Adapter**: Unity, MuJoCo, Isaac Gymなど異なるシミュレーター環境における差異を吸収
+- **LLMベースの自律制御**: 目標分解、報酬関数生成、評価を自動化
+- **マルチシミュレーター対応**: 環境非依存（Simulator Agnostic）なコード生成
+
+## アーキテクチャ
+
+システムは4層構造で構成されます：
+
+1. **Brain Layer**: LLMによる推論、計画、コード生成
+2. **Orchestrator Layer**: 自律ループ（Plan-Code-Train-Eval）の制御
+3. **Abstraction Layer**: シミュレーター固有データの意味変換
+4. **Body Layer**: 強化学習アルゴリズムとシミュレーターの実行
+
+## インストール
+
+```bash
+pip install -e .
+```
+
+開発用の依存関係も含める場合：
+
+```bash
+pip install -e ".[dev]"
+```
+
+## クイックスタート
+
+```python
+from autorl.orchestrator.manager import AutoRLManager
+from autorl.adapter.cartpole_adapter import CartPoleAdapter
+from autorl.brain.llm_client import GeminiClient
+import gymnasium as gym
+
+# 環境とアダプターの準備
+env = gym.make("CartPole-v1")
+adapter = CartPoleAdapter()
+
+# LLMクライアントの初期化
+llm_client = GeminiClient(api_key="your-api-key")
+
+# AutoRLマネージャーの起動
+manager = AutoRLManager(env, adapter, llm_client)
+manager.run("カートポールを200ステップ以上バランスさせる")
+```
+
+## 開発ロードマップ
+
+- [x] Phase 1: プロトタイプ (CartPole環境でのPoC)
+- [ ] Phase 2: マルチシミュレーター対応 (Unity ML-Agents)
+- [ ] Phase 3: 自律化・ライブラリ化
+
+## テスト
+
+```bash
+pytest tests/ -v --cov=autorl
+```
+
+## デモモード（LLM不要）
+
+LLM APIキーなしで、事前定義された報酬関数を使って学習を試すことができます：
+
+```bash
+python examples/cartpole_example.py
+```
+
+このコマンドは自動的にデモモードで実行され、以下を行います：
+- CartPole環境でPPOアルゴリズムを使用して学習
+- 学習済みモデルを `output/demo/demo_model.zip` に保存
+- 学習結果の評価を実行
+
+## 学習結果の可視化
+
+学習済みモデルの動作を可視化できます：
+
+```bash
+# 学習済みモデルを可視化（3エピソード）
+python examples/visualize_cartpole.py --model output/demo/demo_model.zip --episodes 3
+
+# ランダムエージェントと比較
+python examples/visualize_cartpole.py --random --episodes 3
+```
+
+### 可視化結果の例
+
+**学習済みモデル:**
+- 平均報酬: 254.00 ± 100.57
+- 平均ステップ数: 254.00
+- 最大ステップ数: 396
+
+**ランダムエージェント（比較用）:**
+- 平均報酬: 15.00 ± 1.41
+- 平均ステップ数: 15.00
+
+学習済みモデルは、ランダムエージェントの約17倍長くバランスを保つことができます！
+
+## ライセンス
+
+MIT License
+```

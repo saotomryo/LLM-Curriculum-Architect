@@ -1,0 +1,185 @@
+"""
+Layer 1: Brain Layer - Coder
+
+報酬関数のコードを生成するモジュール。
+"""
+
+from typing import List, Dict, Any, Optional
+from autorl.brain.llm_client import LLMClient
+
+
+class Coder:
+    """
+    LLMを使用して報酬関数のPythonコードを生成するクラス。
+    
+    意味のある変数名を使用して、人間が読みやすく、LLMが理解しやすい
+    報酬関数を生成する。
+    """
+    
+    def __init__(self, llm_client: LLMClient):
+        """
+        Args:
+            llm_client: LLMクライアント
+        """
+        self.llm_client = llm_client
+        self.feedback_history: List[str] = []
+    
+    def generate_reward_function(
+        self,
+        task_description: str,
+        available_vars: List[str],
+        var_descriptions: Dict[str, str],
+        feedback: Optional[str] = None
+    ) -> str:
+        """
+        報酬関数のコードを生成する。
+        
+        Args:
+            task_description: タスクの説明
+            available_vars: 利用可能な変数名のリスト
+            var_descriptions: 各変数の説明
+            feedback: 前回の試行からのフィードバック（オプション）
+            
+        Returns:
+            生成された報酬関数のコード
+        """
+        prompt = self._create_coding_prompt(
+            task_description,
+            available_vars,
+            var_descriptions,
+            feedback
+        )
+        
+        try:
+            response = self.llm_client.generate(prompt, temperature=0.5)
+            code = self._extract_code(response)
+            
+            # フィードバックを履歴に追加
+            if feedback:
+                self.feedback_history.append(feedback)
+            
+            return code
+        except Exception as e:
+            raise RuntimeError(f"報酬関数の生成に失敗しました: {e}")
+    
+    def _create_coding_prompt(
+        self,
+        task_description: str,
+        available_vars: List[str],
+        var_descriptions: Dict[str, str],
+        feedback: Optional[str]
+    ) -> str:
+        """
+        コード生成用のプロンプトを作成する。
+        
+        Args:
+            task_description: タスクの説明
+            available_vars: 利用可能な変数
+            var_descriptions: 変数の説明
+            feedback: フィードバック
+            
+        Returns:
+            プロンプト文字列
+        """
+        prompt = f"""
+あなたは強化学習の報酬関数設計の専門家です。
+以下のタスクを達成するための報酬関数をPythonで実装してください。
+
+# タスク
+{task_description}
+
+# 利用可能な観測変数
+以下の変数を使用できます:
+"""
+        for var in available_vars:
+            desc = var_descriptions.get(var, "説明なし")
+            prompt += f"- {var}: {desc}\n"
+        
+        prompt += """
+
+# 報酬関数の要件
+1. 関数名は必ず `compute_reward` としてください
+2. 引数は `(state: dict, action: int)` としてください
+   - state: 上記の変数名をキーとした辞書
+   - action: エージェントが選択したアクション
+3. 戻り値は float 型の報酬値としてください
+4. numpy関数は `np.` プレフィックスで使用できます（例: np.abs, np.sqrt）
+5. 報酬は以下の要素を考慮してください:
+   - 目標達成に近づく行動には正の報酬
+   - 望ましくない状態には負の報酬
+   - 報酬のスケールは -10.0 から +10.0 程度が適切です
+
+# コーディングガイドライン
+- シンプルで読みやすいコードを書いてください
+- 複雑な条件分岐は避け、数式ベースの報酬設計を優先してください
+- コメントで報酬設計の意図を説明してください
+"""
+        
+        if feedback:
+            prompt += f"""
+
+# 前回の試行からのフィードバック
+{feedback}
+
+上記のフィードバックを考慮して、報酬関数を改善してください。
+"""
+        
+        if self.feedback_history:
+            prompt += "\n# 過去のフィードバック履歴\n"
+            for i, fb in enumerate(self.feedback_history[-3:], 1):  # 最新3件のみ
+                prompt += f"{i}. {fb}\n"
+        
+        prompt += """
+
+# 出力形式
+Pythonコードのみを出力してください。説明文は不要です。
+コードは ```python と ``` で囲んでください。
+
+例:
+```python
+def compute_reward(state: dict, action: int) -> float:
+    # 目標に近づくほど高い報酬
+    reward = 0.0
+    
+    # ポールを垂直に保つことに報酬
+    reward += 1.0 - state["pole_angle_abs"]
+    
+    # カートが中心にいることに報酬
+    reward -= 0.1 * state["cart_position"] ** 2
+    
+    return reward
+```
+"""
+        return prompt
+    
+    def _extract_code(self, response: str) -> str:
+        """
+        LLMのレスポンスからPythonコードを抽出する。
+        
+        Args:
+            response: LLMからのレスポンス
+            
+        Returns:
+            抽出されたコード
+        """
+        import re
+        
+        # ```python ... ``` ブロックを抽出
+        code_match = re.search(r'```python\s*(.*?)\s*```', response, re.DOTALL)
+        if code_match:
+            code = code_match.group(1)
+        else:
+            # マークダウンブロックがない場合は全体をコードとして扱う
+            code = response
+        
+        # 基本的な検証
+        if 'def compute_reward' not in code:
+            raise ValueError(
+                "生成されたコードに 'compute_reward' 関数が含まれていません。"
+            )
+        
+        return code.strip()
+    
+    def clear_feedback_history(self):
+        """フィードバック履歴をクリアする。"""
+        self.feedback_history.clear()
