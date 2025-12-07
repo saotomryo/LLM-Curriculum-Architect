@@ -14,6 +14,7 @@ from autorl.brain.llm_client import LLMClient
 from autorl.brain.planner import Planner, SubGoal
 from autorl.brain.coder import Coder
 from autorl.brain.evaluator import Evaluator
+from autorl.brain.network_designer import NetworkArchitectDesigner
 from autorl.executor.rl_executor import RLExecutor
 
 
@@ -51,6 +52,7 @@ class AutoRLManager:
         self.planner = Planner(llm_client)
         self.coder = Coder(llm_client)
         self.evaluator = Evaluator(llm_client)
+        self.network_designer = NetworkArchitectDesigner(llm_client)
         
         # Executorの初期化
         self.executor = RLExecutor(env, str(self.output_dir))
@@ -59,6 +61,7 @@ class AutoRLManager:
         self.knowledge_base: Dict[str, Any] = {
             "successful_rewards": [],
             "hyperparameters": {},
+            "network_configs": [],
         }
     
     def run(self, grand_goal: str):
@@ -128,6 +131,19 @@ class AutoRLManager:
         """
         feedback: Optional[str] = None
         
+        # タスク開始時にネットワーク構成を設計（最初の試行のみ）
+        print("ネットワーク構成を設計しています...")
+        network_config = self.network_designer.design_network(
+            task_description=task.description,
+            observation_space_info=str(self.env.observation_space),
+            action_space_info=str(self.env.action_space),
+            additional_context=f"成功基準: {task.success_criteria}"
+        )
+        print("設計されたネットワーク構成:")
+        print("-" * 40)
+        print(json.dumps(network_config, indent=2, ensure_ascii=False))
+        print("-" * 40 + "\n")
+        
         while not task.completed and task.attempts < task.max_attempts:
             attempt = task.attempts + 1
             print(f"\n--- 試行 {attempt}/{task.max_attempts} ---")
@@ -157,7 +173,8 @@ class AutoRLManager:
                 training_results = self.executor.train(
                     reward_code=reward_code,
                     adapter=self.adapter,
-                    total_timesteps=self.total_timesteps_per_task
+                    total_timesteps=self.total_timesteps_per_task,
+                    network_config=network_config
                 )
                 
                 training_stats = training_results["training_stats"]
@@ -195,7 +212,8 @@ class AutoRLManager:
                     "phase": task.phase,
                     "task": task.name,
                     "code": reward_code,
-                    "stats": training_stats
+                    "stats": training_stats,
+                    "network_config": network_config  # ネットワーク構成も保存
                 })
                 
                 # チェックポイント保存
@@ -219,7 +237,8 @@ class AutoRLManager:
                 {
                     "phase": item["phase"],
                     "task": item["task"],
-                    "stats": item["stats"]
+                    "stats": item["stats"],
+                    "network_config": item.get("network_config")
                 }
                 for item in self.knowledge_base["successful_rewards"]
             ],

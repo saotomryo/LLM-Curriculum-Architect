@@ -12,11 +12,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Isaac Gym adapter
 
 ### Planned for Phase 3
-- Dynamic network architecture design by LLM
 - Hyperparameter auto-tuning
 - Catastrophic forgetting prevention
 - Advanced evaluation metrics
 - pip package distribution
+
+## [0.3.0] - 2025-12-07
+
+### Added - Phase 3 (Dynamic Network Configuration)
+
+#### Brain Layer Extensions
+- **NetworkArchitectDesigner**: New module to design neural network architecture using LLM
+  - Analyzes task complexity, observation space, and action space
+  - Recommends optimal algorithm (PPO), network architecture (hidden layers), activation function, and learning rate
+  - JSON-based output parsing with validation and default fallback
+
+#### Execution Layer Extensions
+- **RLExecutor**: Extended to accept dynamic network configuration
+  - Supports custom network architectures (net_arch)
+  - Supports various activation functions (tanh, relu, elu, leaky_relu, sigmoid)
+  - Dynamic learning rate adjustment
+
+#### Orchestrator Layer Extensions
+- **AutoRLManager**: Integrated NetworkArchitectDesigner into the autonomous loop
+  - Designs network configuration at the start of each task
+  - Saves successful network configurations to the knowledge base
+
+#### Testing
+- Added unit tests for NetworkArchitectDesigner (5 tests)
+- Verified integration with existing components (60 total tests passing)
 
 ## [0.2.0] - 2025-12-07
 
@@ -156,12 +180,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Version History
 
-- **0.2.0** (2025-12-07): Phase 2-1 complete - MuJoCo support (Hopper, Walker2d, HalfCheetah)
+- **0.3.0** (2025-12-07): Phase 3 - Dynamic Network Configuration
+- **0.2.0** (2025-12-07): Phase 2-1 complete - MuJoCo support
 - **0.1.0** (2025-12-07): Phase 1 complete - Prototype with CartPole
 - **0.0.0** (2025-12-07): Project initialization
 
 ## Future Versions
 
-- **0.3.0**: Phase 2-2 - Unity ML-Agents support
-- **0.4.0**: Phase 3 - Advanced autonomy features
+- **0.4.0**: Phase 3 - Advanced autonomy features (Hyperparameter tuning)
 - **1.0.0**: Production-ready release with pip distribution
