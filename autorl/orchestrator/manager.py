@@ -100,6 +100,12 @@ class AutoRLManager:
             curriculum = self._load_progress()
             if curriculum:
                 print(f"進捗を復元しました: {len(curriculum)}個のサブゴール")
+                
+                # 失敗状態で中断していた場合、試行回数をリセットして再挑戦できるようにする
+                for task in curriculum:
+                    if not task.completed and task.attempts >= task.max_attempts:
+                        print(f"タスク '{task.name}' は最大試行回数に達していましたが、再挑戦のためにリセットします。")
+                        task.attempts = 0
         
         # カリキュラムがない場合（初回または読み込み失敗）は新規作成
         if not curriculum:
@@ -215,9 +221,20 @@ class AutoRLManager:
             成功したかどうか
         """
         # 前回のフィードバックがあれば読み込む
-        feedback: Optional[str] = task.feedback
+        feedback_parts = []
+        if task.feedback:
+            feedback_parts.append(f"【システムからの改善提案】\n{task.feedback}")
+        
+        if task.user_feedback:
+            print(f"ユーザーからのフィードバックを適用します:\n{task.user_feedback}")
+            feedback_parts.append(f"【ユーザーからのフィードバック】\n{task.user_feedback}")
+            # 一度適用したらクリアするか、維持するか？
+            # ここでは継続的な改善のために維持するが、状況が変わればユーザーが消す運用とする
+        
+        feedback: Optional[str] = "\n\n".join(feedback_parts) if feedback_parts else None
+        
         if feedback:
-            print(f"前回のフィードバックを適用します:\n{feedback[:100]}...")
+            print(f"適用されるフィードバック:\n{feedback[:100]}...")
         
         # タスク開始時にネットワーク構成を設計（最初の試行のみ）
         print("ネットワーク構成を設計しています...")
