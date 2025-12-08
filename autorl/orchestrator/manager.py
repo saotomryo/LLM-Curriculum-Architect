@@ -79,12 +79,13 @@ class AutoRLManager:
             return obj.tolist()
         raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
 
-    def run(self, grand_goal: str):
+    def run(self, grand_goal: str, stop_on_failure: bool = True):
         """
         大きな目標を達成するための自律ループを実行する。
         
         Args:
             grand_goal: ユーザーが提示した目標
+            stop_on_failure: フェーズ失敗時に停止するかどうか
         """
         print("=" * 80)
         print("AutoRL-Agent を起動します")
@@ -147,6 +148,10 @@ class AutoRLManager:
                 print(f"\n✓ Phase {task.phase} を完了しました！\n")
             else:
                 print(f"\n✗ Phase {task.phase} は最大試行回数に達しました。")
+                if stop_on_failure:
+                    print("stop_on_failure=True のため、プロセスを停止します。")
+                    print("改善提案を確認し、コードまたはパラメータを調整してから再開してください。")
+                    return
                 print("次のフェーズに進みます...\n")
         
         # 3. 最終評価

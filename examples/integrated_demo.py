@@ -58,6 +58,7 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="AutoRL-Agent 統合デモ")
     parser.add_argument("--resume", action="store_true", help="以前の進捗から再開する")
+    parser.add_argument("--continue-on-failure", action="store_true", help="フェーズ失敗時も継続する")
     args = parser.parse_args()
     
     print("=" * 80)
@@ -90,8 +91,15 @@ def main():
     )
     
     # 2. 目標の設定
-    # シンプルな指示を与え、LLMがどのようにタスクを解釈・分解するかを確認する
-    goal = "Hopperロボットを、転倒せず前方にできるだけ速く移動させてください。"
+    # より抽象的で複雑な目標を設定し、LLMの分解能力をテスト
+    goal = """
+    Hopperロボット（一本足のロボット）を制御して、以下の動作を実現してください：
+    1. まず、転倒せずにその場で安定して直立する。
+    2. 次に、安定したホッピング（ジャンプ）動作を学習する。
+    3. 最後に、できるだけ速く前方に移動する。
+    
+    各段階で安定性を維持することが重要です。
+    """
     
     print(f"\nユーザーからの指示:\n「{goal}」")
     print("\n--- 自律エージェント始動 ---")
