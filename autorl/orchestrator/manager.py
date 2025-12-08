@@ -8,6 +8,7 @@ from typing import Optional, Dict, Any
 import gymnasium as gym
 from pathlib import Path
 import json
+import numpy as np
 
 from autorl.adapter.base import SemanticAdapter
 from autorl.brain.llm_client import LLMClient
@@ -68,6 +69,16 @@ class AutoRLManager:
             "network_configs": [],
         }
     
+    def _json_default(self, obj):
+        """JSONシリアライズ用のカスタムエンコーダー"""
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.floating):
+            return float(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        raise TypeError(f"Object of type {obj.__class__.__name__} is not JSON serializable")
+
     def run(self, grand_goal: str):
         """
         大きな目標を達成するための自律ループを実行する。
@@ -161,7 +172,7 @@ class AutoRLManager:
             "knowledge_base": self.knowledge_base
         }
         with open(self.progress_file, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+            json.dump(data, f, indent=2, ensure_ascii=False, default=self._json_default)
         # print(f"進捗を保存しました: {self.progress_file}")
 
     def _load_progress(self) -> list:
@@ -325,6 +336,6 @@ class AutoRLManager:
         }
         
         with open(kb_path, "w", encoding="utf-8") as f:
-            json.dump(kb_for_json, f, indent=2, ensure_ascii=False)
+            json.dump(kb_for_json, f, indent=2, ensure_ascii=False, default=self._json_default)
         
         print(f"知識ベースを保存しました: {kb_path}")
