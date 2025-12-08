@@ -154,9 +154,16 @@ class GeminiClient(LLMClient):
             # マークダウンブロックがない場合はそのままパース
             json_str = response_text
         
+        # 制御文字のクリーニング（改行、タブ、CR以外を削除）
+        # ASCII制御文字 (0-31) のうち、9(\t), 10(\n), 13(\r) 以外を除去
+        json_str = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', json_str)
+        
         try:
             return json.loads(json_str)
         except json.JSONDecodeError as e:
+            # エラー時はログを出力して再試行のためのエラーを投げる
+            # print(f"JSON Parse Error: {e}")
+            # print(f"Raw String: {json_str}")
             raise ValueError(f"JSONのパースに失敗しました: {e}\nレスポンス: {response_text}")
 
 

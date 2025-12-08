@@ -70,13 +70,14 @@ class Evaluator:
             return result
         except Exception as e:
             print(f"警告: 評価に失敗しました: {e}")
-            # フォールバック: 平均報酬が正なら成功とみなす
-            mean_reward = training_stats.get("mean_reward", 0.0)
+            # フォールバック: エラー時は安全のため失敗とみなす
+            # ただし、平均報酬が極端に高い場合（例: 1000以上）は成功の可能性もあるが、
+            # ここでは再評価を促すためにFalseとする
             return EvaluationResult(
-                success=mean_reward > 0,
-                reasoning=f"自動判定: 平均報酬={mean_reward:.2f}",
-                suggestions="LLM評価が失敗したため、手動で確認してください。",
-                confidence=0.5
+                success=False,
+                reasoning=f"評価プロセスでエラーが発生しました: {e}\n自動判定により失敗とみなします。",
+                suggestions="システムエラーが発生しました。ログを確認してください。",
+                confidence=0.0
             )
     
     def _create_evaluation_prompt(
