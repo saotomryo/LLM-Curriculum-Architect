@@ -63,11 +63,24 @@ class DynamicRewardWrapper(gym.Wrapper):
             ValueError: コードが安全でない場合
             SyntaxError: コードに構文エラーがある場合
         """
+        # import文を自動的に削除（LLMが生成しがちなため）
+        lines = code_str.split('\n')
+        filtered_lines = []
+        for line in lines:
+            if line.strip().startswith('import ') or line.strip().startswith('from '):
+                # print(f"警告: import文を削除しました: {line.strip()}")
+                continue
+            filtered_lines.append(line)
+        code_str = '\n'.join(filtered_lines)
+
         # 安全性チェック
         if self.safe_mode:
             dangerous_keywords = ['import', 'exec', 'eval', 'open', '__']
             for keyword in dangerous_keywords:
                 if keyword in code_str:
+                    # コメント内にある場合は無視する簡易チェックが必要だが、
+                    # ここでは厳密にチェックしてエラーにする
+                    # ただし、変数名などに含まれる場合も弾いてしまうリスクはある
                     raise ValueError(
                         f"安全でないキーワード '{keyword}' が検出されました。"
                         f"報酬関数内では使用できません。"
