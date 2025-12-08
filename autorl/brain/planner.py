@@ -4,7 +4,7 @@ Layer 1: Brain Layer - Planner
 大きな目標をサブゴール（カリキュラム）に分解するモジュール。
 """
 
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from dataclasses import dataclass, asdict
 from autorl.brain.llm_client import LLMClient
 
@@ -21,7 +21,8 @@ class SubGoal:
     completed: bool = False
     attempts: int = 0
     max_attempts: int = 5
-    feedback: Optional[str] = None  # 前回の試行からのフィードバック
+    feedback: Optional[str] = None  # 前回の試行からのシステムフィードバック
+    user_feedback: Optional[str] = None  # ユーザーからの手動フィードバック
 
     def to_dict(self) -> Dict[str, Any]:
         """辞書形式に変換する"""
