@@ -214,7 +214,10 @@ class AutoRLManager:
         Returns:
             成功したかどうか
         """
-        feedback: Optional[str] = None
+        # 前回のフィードバックがあれば読み込む
+        feedback: Optional[str] = task.feedback
+        if feedback:
+            print(f"前回のフィードバックを適用します:\n{feedback[:100]}...")
         
         # タスク開始時にネットワーク構成を設計（最初の試行のみ）
         print("ネットワーク構成を設計しています...")
@@ -272,6 +275,7 @@ class AutoRLManager:
                 print(f"エラー: 学習中にエラーが発生しました: {e}")
                 feedback = f"学習中にエラーが発生しました: {e}\n報酬関数を修正してください。"
                 task.attempts += 1
+                task.feedback = feedback  # フィードバックを保存
                 self._save_progress(curriculum)  # エラー時も進捗保存
                 continue
             
@@ -309,6 +313,9 @@ class AutoRLManager:
                 checkpoint_path = self.executor.save_checkpoint(f"phase{task.phase}_success")
                 print(f"チェックポイントを保存しました: {checkpoint_path}")
                 
+                # 成功時はフィードバックをクリア
+                task.feedback = None
+                
                 # 成功状態で進捗を保存
                 self._save_progress(curriculum)
                 
@@ -316,6 +323,9 @@ class AutoRLManager:
             else:
                 # フィードバックを生成
                 feedback = self.evaluator.create_feedback(evaluation, training_stats)
+                
+                # フィードバックをタスクに保存
+                task.feedback = feedback
                 
                 # 失敗状態で進捗を保存
                 self._save_progress(curriculum)

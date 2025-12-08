@@ -21,6 +21,7 @@ class SubGoal:
     completed: bool = False
     attempts: int = 0
     max_attempts: int = 5
+    feedback: Optional[str] = None  # 前回の試行からのフィードバック
 
     def to_dict(self) -> Dict[str, Any]:
         """辞書形式に変換する"""
