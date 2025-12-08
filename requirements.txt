@@ -17,7 +17,8 @@ pyyaml>=6.0
 # Phase 2: Multi-Simulator Support
 # MuJoCo (optional, for Phase 2)
 mujoco>=2.3.0
-gymnasium[mujoco]>=0.29.0
+gymnasium[mujoco]
+gymnasium[other]>=0.29.0
 
 # Testing
 pytest>=7.4.0
