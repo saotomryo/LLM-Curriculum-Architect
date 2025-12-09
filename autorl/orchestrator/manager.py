@@ -107,8 +107,22 @@ class AutoRLManager:
                     if not task.completed and task.attempts >= task.max_attempts:
                         if task.max_attempts >= MAX_TOTAL_ATTEMPTS:
                             print(f"タスク '{task.name}' は試行回数の上限({MAX_TOTAL_ATTEMPTS})に達しました。")
-                            print("タスク設定自体が適切でない可能性があります。進捗ファイルを削除して、より簡単なタスク設定からやり直すことを強く推奨します。")
-                            return
+                            print("現在の目標設定では達成困難と判断し、カリキュラムの再設計（リプランニング）を行います。")
+                            
+                            new_curriculum = self.planner.replan(
+                                grand_goal,
+                                self.adapter.get_env_info(),
+                                task
+                            )
+                            
+                            if new_curriculum:
+                                print(f"新しいカリキュラムで再起動します...")
+                                self._save_progress(new_curriculum)
+                                # リプランニングされたカリキュラムで再実行
+                                # 注: 無限再帰を防ぐためのカウンターが必要だが、今回は簡易実装
+                                print("--- リプランニングされたカリキュラムで実行を再開します ---")
+                                self.run(grand_goal, stop_on_failure)
+                                return
 
                         print(f"タスク '{task.name}' は最大試行回数に達していました。")
                         task.max_attempts += 5

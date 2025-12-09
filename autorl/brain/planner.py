@@ -242,3 +242,129 @@ class Planner:
             else:
                 remaining = subgoal.max_attempts - subgoal.attempts
                 print(f"→ サブゴール '{subgoal.name}' を再試行します（残り{remaining}回）")
+
+    def replan(
+        self,
+        grand_goal: str,
+        environment_info: Dict[str, Any],
+        failed_subgoal: SubGoal,
+        robot_analysis: str = ""
+    ) -> List[SubGoal]:
+        """
+        失敗したサブゴールに基づいてカリキュラムを再計画する。
+        
+        Args:
+            grand_goal: 大きな目標
+            environment_info: 環境情報
+            failed_subgoal: 失敗したサブゴール（履歴情報を含む）
+            robot_analysis: ロボットの特性分析（オプション）
+            
+        Returns:
+            新しいサブゴールのリスト
+        """
+        print("\n=== カリキュラムの再計画（リプランニング）を実行します ===")
+        
+        # ロボット分析がない場合は実行
+        if not robot_analysis:
+            print("環境情報からロボットの特性を分析しています...")
+            robot_analysis = self.analyze_robot_characteristics(environment_info)
+        
+        print(f"分析結果: {robot_analysis[:100]}...")
+        
+        prompt = self._create_replanning_prompt(
+            grand_goal, 
+            environment_info, 
+            failed_subgoal, 
+            robot_analysis
+        )
+        
+        try:
+            response = self.llm_client.generate_with_json(prompt, temperature=0.4)
+            new_subgoals = self._parse_planning_response(response)
+            
+            print(f"新しいカリキュラムが生成されました（{len(new_subgoals)}フェーズ）")
+            for sg in new_subgoals:
+                print(f"- Phase {sg.phase}: {sg.name}")
+            
+            return new_subgoals
+        except Exception as e:
+            print(f"警告: 再計画に失敗しました: {e}")
+            # フォールバック: 元のゴールを緩和して返す（簡易的な実装）
+            return [SubGoal(
+                name="Phase 1: 生存優先（再計画）",
+                description=f"生存することを最優先とし、{failed_subgoal.name}の要件を緩和したタスク。",
+                success_criteria="転倒せずに一定時間生存する",
+                phase=1
+            )]
+
+    def _create_replanning_prompt(
+        self,
+        grand_goal: str,
+        environment_info: Dict[str, Any],
+        failed_subgoal: SubGoal,
+        robot_analysis: str
+    ) -> str:
+        """再計画用のプロンプトを作成する"""
+        
+        available_vars = environment_info.get("available_variables", [])
+        var_descriptions = environment_info.get("variable_descriptions", {})
+        
+        # 過去の失敗理由をまとめる
+        failure_summary = ""
+        if failed_subgoal.history:
+            recent_attempts = failed_subgoal.history[-5:] # 直近5件
+            for i, record in enumerate(recent_attempts, 1):
+                res = record.get('evaluation', {})
+                stats = record.get('stats', {})
+                failure_summary += f"- 試行{i} (Mean Reward: {stats.get('mean_reward', 'N/A')}): {res.get('reasoning', '')[:100]}...\n"
+        
+        prompt = f"""
+あなたは強化学習のカリキュラム設計の専門家です。
+現在、エージェントは以下のタスクで学習に行き詰まっており、何度も失敗しています。
+これまでの失敗を踏まえ、**実行可能で現実的な新しいカリキュラム（サブゴールのリスト）** を再設計してください。
+
+# ロボットの特性分析
+{robot_analysis}
+
+# 大きな目標
+{grand_goal}
+
+# 失敗したフェーズ
+名前: {failed_subgoal.name}
+説明: {failed_subgoal.description}
+成功基準: {failed_subgoal.success_criteria}
+
+# 失敗の経緯（直近の試行）
+{failure_summary}
+
+# 環境情報
+利用可能な観測変数:
+"""
+        for var in available_vars:
+            desc = var_descriptions.get(var, "説明なし")
+            prompt += f"- {var}: {desc}\n"
+            
+        prompt += """
+# 再計画の要件
+1. **なぜ失敗したかを分析し、これまでのアプローチが間違っていたことを前提に** 新しい計画を立ててください。
+   - 例: 「静止」が難しすぎるなら、「移動」を許可する、あるいは「生存」のみを目標にするなど。
+2. 最初のフェーズは、エージェントが**確実に成功体験を得られるレベル**まで難易度を下げてください。
+3. 最終的に大きな目標に到達できるようなステップを組んでください。
+
+# 出力形式
+以下のJSON形式で出力してください:
+
+{
+  "subgoals": [
+    {
+      "name": "Phase 1: ... (再設計)",
+      "description": "...",
+      "success_criteria": "...",
+      "phase": 1
+    },
+    ...
+  ]
+}
+"""
+        return prompt
+
