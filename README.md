@@ -1,216 +1,100 @@
 # AutoRL-Agent
 
-大規模言語モデル（LLM）を「メタコントローラー」として組み込んだ、自律的な強化学習フレームワーク。
+**LLM駆動の完全自律型 強化学習フレームワーク**
 
-## 概要
+[デモ動画プレースホルダー - output/integrated_demo/videos を参照]
 
-AutoRL-Agentは、ユーザーが提示した「大きな目標」をLLMが解釈・分解し、各段階における「報酬関数の設計」「ハイパーパラメータ調整」「学習実行」「評価」のサイクルを自律的に回すことで、人間のエンジニアの手を介さずにタスク達成を目指します。
+AutoRL-Agentは、人間のAIエンジニアのように振る舞う自律エージェントです。ユーザーが大まかな目標を与えるだけで、大規模言語モデル（LLM）を活用してカリキュラムの計画、報酬関数のコーディング、ニューラルネットワークの設計、失敗原因の分析、そして戦略の自己改善までを完全自動で行います。
 
-### 主な特徴
+---
 
-- **Semantic State Adapter**: Unity, MuJoCo, Isaac Gymなど異なるシミュレーター環境における差異を吸収
-- **LLMベースの自律制御**: 目標分解、報酬関数生成、評価を自動化
-- **マルチシミュレーター対応**: 環境非依存（Simulator Agnostic）なコード生成
+## 📚 ドキュメント (Docs)
 
-## アーキテクチャ
+詳細な仕様や設計については `docs/` フォルダ内のドキュメントを参照してください。
 
-システムは4層構造で構成されます：
+- **[アーキテクチャ (Architecture)](docs/architecture.md)**: システム全体の構成図とデータの流れ
+- **[機能詳細 (Features)](docs/features.md)**: カリキュラム学習、自動リプランニングなどの機能解説
+- **[APIリファレンス (API Reference)](docs/api_reference.md)**: 主要クラス（Manager, Adapter等）の開発者向けガイド
 
-1. **Brain Layer**: LLMによる推論、計画、コード生成
-2. **Orchestrator Layer**: 自律ループ（Plan-Code-Train-Eval）の制御
-3. **Abstraction Layer**: シミュレーター固有データの意味変換
-4. **Body Layer**: 強化学習アルゴリズムとシミュレーターの実行
+---
 
-## インストール
+## 🚀 クイックスタート
+
+### 1. インストール
 
 ```bash
+# リポジトリのクローン
+git clone https://github.com/your-username/AutoRL_agent.git
+cd AutoRL_agent
+
+# 依存関係のインストール
 pip install -e .
-```
-
-開発用の依存関係も含める場合：
-
-```bash
-pip install -e ".[dev]"
-```
-
-## クイックスタート
-
-### Phase 2対応: AdapterFactoryを使用（推奨）
-
-```python
-from autorl.orchestrator.manager import AutoRLManager
-from autorl.adapter import create_adapter  # AdapterFactoryを使用
-from autorl.brain.llm_client import GeminiClient
-import gymnasium as gym
-
-# 環境の作成（CartPole、MuJoCoなど）
-env = gym.make("Hopper-v4")  # または "CartPole-v1"
-
-# Adapterを自動選択
-adapter = create_adapter("Hopper-v4")
-
-# LLMクライアントの初期化
-llm_client = GeminiClient(api_key="your-api-key")
-
-# AutoRLマネージャーの起動
-manager = AutoRLManager(env, adapter, llm_client)
-manager.run("Hopperロボットを前方に素早くホッピングさせる")
-```
-
-### Phase 1: 従来の方法（CartPole専用）
-
-```python
-from autorl.orchestrator.manager import AutoRLManager
-from autorl.adapter.cartpole_adapter import CartPoleAdapter
-from autorl.brain.llm_client import GeminiClient
-import gymnasium as gym
-
-# 環境とアダプターの準備
-env = gym.make("CartPole-v1")
-adapter = CartPoleAdapter()
-
-# LLMクライアントの初期化
-llm_client = GeminiClient(api_key="your-api-key")
-
-# AutoRLマネージャーの起動
-manager = AutoRLManager(env, adapter, llm_client)
-manager.run("カートポールを200ステップ以上バランスさせる")
-```
-
-## サポート環境
-
-### Phase 1 (完了)
-- ✅ **CartPole-v1**: 古典的な制御問題
-
-### Phase 2 (進行中)
-- ✅ **Hopper-v4**: 一本足ロボットのホッピング
-- ✅ **Walker2d-v4**: 二足歩行ロボット
-- ✅ **HalfCheetah-v4**: チーター型ロボットの走行
-- 🔄 **Unity ML-Agents**: 3D環境（計画中）
-
-## 開発ロードマップ
-
-- [x] Phase 1: プロトタイプ (CartPole環境でのPoC)
-- [x] Phase 2-1: MuJoCo対応 (Hopper, Walker2d, HalfCheetah)
-- [ ] Phase 2-2: Unity ML-Agents対応
-- [x] Phase 3: 自律化・ライブラリ化
-  - [x] 動的ネットワーク構成 (LLMによるアーキテクチャ設計)
-  - [ ] ハイパーパラメータ自動調整
-  - [ ] 破滅的忘却への対策
-
-## テスト
-
-```bash
-pytest tests/ -v --cov=autorl
-```
-
-## デモモード（LLM不要）
-
-LLM APIキーなしで、事前定義された報酬関数を使って学習を試すことができます：
-
-### CartPole環境
-
-```bash
-python examples/cartpole_example.py
-```
-
-このコマンドは自動的にデモモードで実行され、以下を行います：
-- CartPole環境でPPOアルゴリズムを使用して学習
-- 学習済みモデルを `output/demo/demo_model.zip` に保存
-- 学習結果の評価を実行
-
-### MuJoCo Hopper環境（Phase 2）
-
-```bash
-# デモモード（事前定義された報酬関数）
-python examples/mujoco_hopper_example.py --mode demo
-
-# 環境比較モード（複数のMuJoCo環境を確認）
-python examples/mujoco_hopper_example.py --mode compare
-
-# LLMモード（APIキー必要）
-python examples/mujoco_hopper_example.py --mode llm
-```
-
-**注意**: MuJoCo環境を使用するには、以下のインストールが必要です：
-```bash
-pip install mujoco
 pip install 'gymnasium[mujoco]'
 ```
 
-## 自律改善ワークフロー
+### 2. APIキーの設定
 
-AutoRL-Agentは、以下のサイクルで自律的に学習と改善を行います：
+Google Gemini API（または OpenAI API）のキーが必要です。
 
-1.  **目標分解**: 大きな目標を段階的なサブゴール（フェーズ）に分解します。
-2.  **実行ループ**: 各フェーズで「報酬関数生成 -> 学習 -> 評価」のループを回します。
-3.  **失敗時の挙動**: 規定回数（デフォルト5回）試行しても改善が見られない場合、プロセスを一時停止し、改善提案を表示します。
-4.  **フィードバックと再開**: ユーザーは提案を確認し、必要に応じて手動でフィードバックを与えて再開できます。
+```bash
+export GOOGLE_API_KEY="your-api-key-here"
+```
 
-### レジューム機能とフィードバック
+### 3. デモの実行（自律エージェントの起動）
 
-学習が中断された場合や、失敗後に再開する場合は `--resume` オプションを使用します。
+MuJoCoのHopper（一本足ロボット）タスクをゼロから学習させる統合デモを実行します。
 
+```bash
+python examples/integrated_demo.py
+```
+
+実行すると、エージェントは以下のプロセスを全自動で行います：
+1.  **分析**: ロボットの身体的特性（例：「Hopperは静止維持が難しい」など）を分析。
+2.  **計画**: 段階的な学習カリキュラムを策定（例：「生存」→「ホッピング」→「移動」）。
+3.  **実装**: 報酬関数（Pythonコード）を生成。
+4.  **設計**: タスク難易度に応じてニューラルネットワーク構成とハイパーパラメータを提案。
+5.  **学習**: 強化学習を実行。
+6.  **改善**: 失敗した場合、ログを分析してコードを修正・再試行。
+7.  **再計画**: 行き詰まった場合、カリキュラム自体を自動的に再設計。
+
+### 4. 再開と可視化
+
+学習を途中から再開する場合：
 ```bash
 python examples/integrated_demo.py --resume
 ```
 
-進捗は `output/integrated_demo/progress.json` に保存されます。
-このファイルには、各フェーズの状態や、失敗時のシステムからの改善提案（`feedback`）が記録されています。
-
-#### 手動フィードバックの与え方
-
-ユーザーが直接フィードバックを与えたい場合は、`progress.json` の該当するサブゴールの `user_feedback` フィールドを編集してください。
-
-```json
-{
-  "subgoals": [
-    {
-      "name": "Phase 2: ホッピング動作",
-      "completed": false,
-      "feedback": "システムからの改善提案...",
-      "user_feedback": "もっと転倒ペナルティを強くしてください。速度よりも安定性を重視してください。"
-    }
-  ]
-}
-```
-
-この状態で再開すると、LLMはユーザーからのフィードバックを考慮して次回の報酬関数を生成します。
-
-### 失敗時の継続オプション
-
-フェーズ失敗時に停止せず、強制的に次のフェーズに進みたい場合は `--continue-on-failure` オプションを使用します（非推奨）。
-
+学習済みモデルの動作を可視化する場合：
 ```bash
-python examples/integrated_demo.py --continue-on-failure
+# 最終モデルの描画
+python examples/visualize_demo.py --model output/integrated_demo/final_model.zip --env Hopper-v4
 ```
 
-## 学習結果の可視化
+---
 
-学習済みモデルの動作を可視化できます：
+## ✨ 主な機能
 
-```bash
-# 学習済みモデルを可視化（3エピソード）
-python examples/visualize_cartpole.py --model output/demo/demo_model.zip --episodes 3
+- **🧠 完全自律ワークフロー**: 計画・実装・学習・評価のループを人間が介入することなく自律的に回します。
+- **📈 カリキュラム学習**: いきなり難しいゴールを目指さず、達成可能なサブゴール（フェーズ）に分解して学習します。
+- **🔁 自動リプランニング**: タスクが物理的に不可能または難しすぎると判断した場合、カリキュラムを自動で再設計します。
+- **📝 履歴に基づく改善**: 過去の失敗（コードや評価結果）を記憶し、同じ間違いを繰り返さないように次のコードを生成します。
+- **🏗 動的ネットワーク設計**: タスクの複雑さに応じて、最適なネットワーク構造や学習率、ステップ数をLLMが設計します。
+- **🔌 シミュレーター非依存**: 「Semantic Adapter」層により、MuJoCoやCartPoleなど異なる環境の差分を吸収します。
 
-# ランダムエージェントと比較
-python examples/visualize_cartpole.py --random --episodes 3
+## 📂 プロジェクト構成
+
 ```
-
-### 可視化結果の例
-
-**学習済みモデル:**
-- 平均報酬: 254.00 ± 100.57
-- 平均ステップ数: 254.00
-- 最大ステップ数: 396
-
-**ランダムエージェント（比較用）:**
-- 平均報酬: 15.00 ± 1.41
-- 平均ステップ数: 15.00
-
-学習済みモデルは、ランダムエージェントの約17倍長くバランスを保つことができます！
+AutoRL_agent/
+├── autorl/                 # ソースコード
+│   ├── brain/              # LLMロジック (Planner, Coder, Designer)
+│   ├── orchestrator/       # タスク管理・ループ制御
+│   ├── adapter/            # 環境抽象化レイヤー
+│   └── executor/           # RL実行 (SB3 wrapper)
+├── docs/                   # ドキュメント
+├── examples/               # デモスクリプト
+└── output/                 # 生成物 (モデル, ログ, コードなど)
+```
 
 ## ライセンス
 
 MIT License
-```

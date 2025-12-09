@@ -236,3 +236,10 @@ tensorboard_logs/
 *.bak
 *.backup
 *~
+
+# Deprecated / Old Documentation
+PROJECT_STRUCTURE.md
+autorl-agent.md
+IMPLEMENTATION_SUMMARY.md
+CHANGELOG.md
+CONTRIBUTING.md
