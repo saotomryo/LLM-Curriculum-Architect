@@ -142,7 +142,8 @@ cython_debug/
 .idea_modules/
 
 # VS Code
-.vscode/
+.vscode/*
+!.vscode/extensions.json
 *.code-workspace
 
 # macOS
