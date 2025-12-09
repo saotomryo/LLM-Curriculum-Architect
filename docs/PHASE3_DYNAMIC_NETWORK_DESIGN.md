@@ -1,260 +1,56 @@
-# AutoRL-Agent 拡張機能設計書
+# Phase 3 追加機能: 動的ネットワーク構成 (完了)
 
-## Phase 3 追加機能: 動的ネットワーク構成
+## 概要
 
-### 概要
+タスクの複雑さに応じて、LLMがニューラルネットワークの構成（アーキテクチャ）や学習のハイパーパラメータ（学習率、総ステップ数）を自動的に決定する機能を実装しました。これにより、単純なタスクでは軽量なネットワークで高速に、複雑なタスクでは深いネットワークで高性能に学習することが可能になりました。
 
-タスクの複雑さに応じて、LLMがニューラルネットワークの構成（アーキテクチャ）を自動的に決定する機能を追加します。
+## 実装されたコンポーネント
 
-### 背景と目的
+### 1. `NetworkArchitectDesigner` (`autorl.brain.network_designer`)
 
-現在の実装では、Stable Baselines 3のデフォルトのMLPポリシー（固定構成）を使用しています。
-しかし、タスクの複雑さは環境によって大きく異なるため、以下の問題があります：
+LLMを使用してタスクの複雑さを分析し、最適な設定を提案するクラスです。
 
-- **単純なタスク**: 過剰に複雑なネットワークは学習を遅くし、過学習のリスクがある
-- **複雑なタスク**: 単純すぎるネットワークは表現力不足で学習が進まない
+**入力情報**:
+- タスクの説明（「転倒せずに20秒間生存する」など）
+- 観測空間と行動空間の情報
+- 追加コンテキスト（必要に応じて）
 
-### 設計方針
+**出力情報（JSON形式）**:
+- `task_complexity`: タスクの複雑さ（`simple`, `medium`, `complex`）
+- `net_arch`: 隠れ層の構成（例: `[64, 64]`, `[256, 256]`）
+- `activation_fn`: 活性化関数（`tanh` または `relu`）
+- `learning_rate`: 学習率
+- `total_timesteps`: **(New)** フェーズごとの適切な学習ステップ数
 
-LLMが以下の情報を基に、最適なネットワーク構成を提案します：
+### 2. `RLExecutor` の拡張 (`autorl.executor.rl_executor`)
 
-1. **タスクの複雑さ分析**
-   - 観測空間の次元数
-   - 行動空間の次元数
-   - タスクの説明（自然言語）
-   - 成功基準
+LLMが提案した `net_arch` や `learning_rate` を Stable Baselines 3 (PPO) に動的に適用できるように拡張されました。
 
-2. **ネットワーク構成の決定**
-   - 隠れ層の数
-   - 各層のユニット数
-   - 活性化関数
-   - 正規化手法（LayerNorm, BatchNormなど）
+- デフォルトのMLPポリシーを柔軟に変更可能
+- ネットワーク構成辞書 (`network_config`) を受け取り、PPOモデル生成時に `policy_kwargs` として渡します。
 
-3. **アルゴリズムの選択**
-   - PPO, SAC, TD3などから最適なアルゴリズムを選択
-   - タスクの特性（連続/離散、on-policy/off-policy）に基づく
+### 3. `AutoRLManager` の統合 (`autorl.orchestrator.manager`)
 
-## アーキテクチャ設計
+タスク実行ループ内で、報酬関数の生成（Coder）と並行してネットワーク設定の提案（Designer）を行い、それらを組み合わせて学習（Executor）を実行します。
 
-### 1. NetworkArchitectDesigner（新規モジュール）
+## ワークフロー
 
-```python
-# autorl/brain/network_designer.py
+1.  **分析**: `AutoRLManager` が現在のタスクを `NetworkArchitectDesigner` に送信。
+2.  **設計**: LLMがタスクの難易度を判定し、設定を生成。
+    - 例（Hopper生存タスク）: `{"net_arch": [64, 64], "total_timesteps": 20000}`
+    - 例（Hopper移動タスク）: `{"net_arch": [256, 256], "total_timesteps": 100000}`
+3.  **適用**: 生成された設定を使って学習を開始。
+4.  **適応**: 失敗した場合、次のリプランニングやリトライ時に設定が見直される可能性があります（今後の拡張）。
 
-from typing import Dict, Any, List
-from autorl.brain.llm_client import LLMClient
+## 完了した項目 (Phase 3)
 
-class NetworkArchitectDesigner:
-    """
-    LLMを使用してニューラルネットワークの構成を設計するクラス。
-    """
-    
-    def __init__(self, llm_client: LLMClient):
-        self.llm_client = llm_client
-    
-    def design_network(
-        self,
-        task_description: str,
-        observation_space: Dict[str, Any],
-        action_space: Dict[str, Any],
-        task_complexity: str = "medium"
-    ) -> Dict[str, Any]:
-        """
-        タスクに最適なネットワーク構成を設計する。
-        
-        Args:
-            task_description: タスクの説明
-            observation_space: 観測空間の情報
-            action_space: 行動空間の情報
-            task_complexity: タスクの複雑さ（"simple", "medium", "complex"）
-            
-        Returns:
-            ネットワーク構成の辞書
-            {
-                "algorithm": "PPO",
-                "policy_type": "MlpPolicy",
-                "net_arch": [64, 64],  # 隠れ層の構成
-                "activation_fn": "tanh",
-                "normalize": True,
-                "learning_rate": 3e-4,
-                ...
-            }
-        """
-        pass
-    
-    def analyze_task_complexity(
-        self,
-        task_description: str,
-        observation_dim: int,
-        action_dim: int
-    ) -> str:
-        """
-        タスクの複雑さを分析する。
-        
-        Returns:
-            "simple", "medium", "complex"のいずれか
-        """
-        pass
-```
+- [x] **NetworkArchitectDesignerの実装**: LLMプロンプト設計とJSONパース機能
+- [x] **Executorの動的構成サポート**: PPOへのパラメータ注入
+- [x] **ハイパーパーラメータ提案**: `learning_rate` と `total_timesteps` の自動決定
+- [x] **Managerへの統合**: 統合デモ (`integrated_demo.py`) での動作確認済み
 
-### 2. RLExecutorの拡張
+## 今後の課題 (Backlog)
 
-```python
-# autorl/executor/rl_executor.py（拡張版）
-
-class RLExecutor:
-    def train(
-        self,
-        reward_code: str,
-        adapter: SemanticAdapter,
-        total_timesteps: int = 10000,
-        hyperparameters: Optional[Dict[str, Any]] = None,
-        network_config: Optional[Dict[str, Any]] = None  # 新規追加
-    ) -> Dict[str, Any]:
-        """
-        network_config: LLMが生成したネットワーク構成
-        """
-        if network_config:
-            # LLMが提案した構成を使用
-            algorithm = self._get_algorithm(network_config["algorithm"])
-            policy_kwargs = {
-                "net_arch": network_config["net_arch"],
-                "activation_fn": self._get_activation_fn(network_config["activation_fn"]),
-            }
-            self.model = algorithm(
-                network_config["policy_type"],
-                vec_env,
-                policy_kwargs=policy_kwargs,
-                **hyperparameters
-            )
-        else:
-            # デフォルト構成を使用
-            self.model = PPO("MlpPolicy", vec_env, **hyperparameters)
-```
-
-### 3. AutoRLManagerの統合
-
-```python
-# autorl/orchestrator/manager.py（拡張版）
-
-class AutoRLManager:
-    def __init__(self, ...):
-        # 既存の初期化
-        self.planner = Planner(llm_client)
-        self.coder = Coder(llm_client)
-        self.evaluator = Evaluator(llm_client)
-        
-        # 新規追加
-        self.network_designer = NetworkArchitectDesigner(llm_client)
-    
-    def _execute_task_loop(self, task: SubGoal, task_idx: int) -> bool:
-        # タスク開始時にネットワーク構成を設計
-        network_config = self.network_designer.design_network(
-            task_description=task.description,
-            observation_space=self._get_observation_space_info(),
-            action_space=self._get_action_space_info()
-        )
-        
-        # 学習時にネットワーク構成を使用
-        training_results = self.executor.train(
-            reward_code=reward_code,
-            adapter=self.adapter,
-            total_timesteps=self.total_timesteps_per_task,
-            network_config=network_config  # 新規追加
-        )
-```
-
-## LLMプロンプト設計
-
-### ネットワーク構成生成プロンプト
-
-```
-あなたは強化学習のニューラルネットワーク設計の専門家です。
-以下のタスクに最適なネットワーク構成を提案してください。
-
-# タスク情報
-タスク: {task_description}
-観測空間: {observation_space}
-行動空間: {action_space}
-
-# 要件
-1. タスクの複雑さを分析してください
-2. 最適なアルゴリズムを選択してください（PPO, SAC, TD3など）
-3. ネットワークアーキテクチャを設計してください
-   - 隠れ層の数と各層のユニット数
-   - 活性化関数
-   - 正規化手法
-
-# 出力形式（JSON）
-{
-  "task_complexity": "simple|medium|complex",
-  "algorithm": "PPO|SAC|TD3|...",
-  "policy_type": "MlpPolicy|CnnPolicy",
-  "net_arch": [64, 64],
-  "activation_fn": "tanh|relu|elu",
-  "normalize": true|false,
-  "learning_rate": 3e-4,
-  "reasoning": "設計の根拠を説明"
-}
-```
-
-## 実装スケジュール（Phase 3）
-
-### Step 1: NetworkArchitectDesigner実装（1週間）
-- [ ] 基本クラスの実装
-- [ ] タスク複雑さ分析機能
-- [ ] LLMプロンプト設計
-- [ ] ユニットテスト
-
-### Step 2: RLExecutor拡張（1週間）
-- [ ] 動的ネットワーク構成のサポート
-- [ ] 複数アルゴリズムのサポート（PPO, SAC, TD3）
-- [ ] 活性化関数の動的選択
-- [ ] テストとバリデーション
-
-### Step 3: AutoRLManager統合（3日）
-- [ ] NetworkDesignerの統合
-- [ ] エンドツーエンドテスト
-- [ ] ドキュメント更新
-
-### Step 4: 評価と改善（1週間）
-- [ ] 複数環境でのベンチマーク
-- [ ] LLMの提案精度評価
-- [ ] フィードバックループの改善
-
-## 期待される効果
-
-1. **学習効率の向上**
-   - 単純なタスク: 小さなネットワークで高速学習
-   - 複雑なタスク: 十分な表現力で確実に学習
-
-2. **汎用性の向上**
-   - 環境ごとに手動でネットワークを調整する必要がない
-   - 新しい環境への適用が容易
-
-3. **自律性の向上**
-   - ネットワーク設計もLLMが自動で行う
-   - 人間の介入をさらに削減
-
-## 技術的課題と対策
-
-### 課題1: LLMの提案が最適でない可能性
-**対策**: 
-- 複数の構成を試して最良のものを選択
-- 学習結果をフィードバックして構成を改善
-
-### 課題2: アルゴリズムごとの実装の違い
-**対策**:
-- アルゴリズムファクトリーパターンを使用
-- Stable Baselines 3の統一インターフェースを活用
-
-### 課題3: 計算コストの増加
-**対策**:
-- 小規模な事前学習で構成を評価
-- キャッシュ機構で同様のタスクの構成を再利用
-
-## 参考文献
-
-- [Neural Architecture Search with Reinforcement Learning](https://arxiv.org/abs/1611.01578)
-- [Stable Baselines 3 Custom Policy Networks](https://stable-baselines3.readthedocs.io/en/master/guide/custom_policy.html)
-- [AutoML for Deep Learning: A Survey](https://arxiv.org/abs/1908.00709)
+- [ ] **アルゴリズム選択**: 現状はPPO固定だが、SACやTD3も選択可能にする
+- [ ] **フィードバック学習**: 学習曲線に基づいて、適応的にハイパーパラメータを修正する機能
+- [ ] **アーキテクチャの多様化**: CNNやLSTM（RecurrentPPO）のサポート

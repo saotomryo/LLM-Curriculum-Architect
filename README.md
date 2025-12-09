@@ -81,6 +81,24 @@ python examples/visualize_demo.py --model output/integrated_demo/final_model.zip
 - **🏗 動的ネットワーク設計**: タスクの複雑さに応じて、最適なネットワーク構造や学習率、ステップ数をLLMが設計します。
 - **🔌 シミュレーター非依存**: 「Semantic Adapter」層により、MuJoCoやCartPoleなど異なる環境の差分を吸収します。
 
+## 🗺️ 開発ロードマップ
+
+- [x] **Phase 1: プロトタイプ**
+  - [x] CartPole環境でのPoC (Plan-Code-Train-Evalループの確立)
+- [x] **Phase 2: マルチシミュレーター対応**
+  - [x] 抽象化レイヤー (`SemanticAdapter`) の実装
+  - [x] MuJoCo対応 (Hopper, Walker2d, HalfCheetah)
+  - [ ] Unity ML-Agents対応 (今後の課題)
+- [x] **Phase 3: 完全自律化 & 最適化**
+  - [x] 動的ネットワーク設計 (`NetworkArchitectDesigner`の実装)
+  - [x] ハイパーパラメータ自動提案 (LLMによるTimesteps/LR決定)
+  - [x] 自動リプランニング機能 (失敗履歴に基づくカリキュラム再設計)
+  - [x] 失敗からの自律リカバリー (JSON修復、構文チェック)
+  - [ ] 破滅的忘却への対策 (継続学習の強化)
+- [ ] **Phase 4: 大規模化・実用化**
+  - [ ] 並列学習のサポート
+  - [ ] GUIダッシュボードの開発
+
 ## 📂 プロジェクト構成
 
 ```
