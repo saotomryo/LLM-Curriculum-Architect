@@ -60,3 +60,13 @@ class SemanticAdapter(ABC):
             }
         """
         pass
+
+    def get_env_info(self) -> Dict[str, Any]:
+        """
+        環境情報を返す。
+        プランニングや分析に使用される。
+        """
+        return {
+            "available_variables": self.get_semantics(),
+            "variable_descriptions": self.get_semantics_description()
+        }
