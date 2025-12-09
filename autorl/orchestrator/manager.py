@@ -305,12 +305,14 @@ class AutoRLManager:
             print(f"コードを保存しました: {code_path}\n")
             
             # 2. 学習実行
-            print(f"学習を開始します（{self.total_timesteps_per_task}ステップ）...")
+            # AIが提案したtimestepsを使用する（以前のハードコード値より優先）
+            current_timesteps = network_config.get("total_timesteps", self.total_timesteps_per_task)
+            print(f"学習を開始します（{current_timesteps}ステップ）...")
             try:
                 training_results = self.executor.train(
                     reward_code=reward_code,
                     adapter=self.adapter,
-                    total_timesteps=self.total_timesteps_per_task,
+                    total_timesteps=current_timesteps,
                     network_config=network_config
                 )
                 

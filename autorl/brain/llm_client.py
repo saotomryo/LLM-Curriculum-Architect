@@ -158,12 +158,16 @@ class GeminiClient(LLMClient):
         # ASCII制御文字 (0-31) のうち、9(\t), 10(\n), 13(\r) 以外を除去
         json_str = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', json_str)
         
+        # エスケープされていない改行が文字列内に含まれている場合の対策（簡易的）
+        # 本来はエスケープすべきだが、ここでは正規表現での完全な修正は難しいため、
+        # json.loads(..., strict=False) を試みる
+        
         try:
-            return json.loads(json_str)
+            return json.loads(json_str, strict=False)
         except json.JSONDecodeError as e:
-            # エラー時はログを出力して再試行のためのエラーを投げる
-            # print(f"JSON Parse Error: {e}")
-            # print(f"Raw String: {json_str}")
+            # さらに強力なクリーニング: 制御文字をすべてスペースに置換してみる（改行以外）
+            # json_str_cleaned = re.sub(r'[\x00-\x1f\x7f]', ' ', json_str)
+            # それでもだめならエラー出力
             raise ValueError(f"JSONのパースに失敗しました: {e}\nレスポンス: {response_text}")
 
 

@@ -91,6 +91,7 @@ class NetworkArchitectDesigner:
    - 複雑なタスク: 大きなネットワーク（例: [256, 256] または [128, 128, 128]）
 4. 活性化関数を選択してください（tanh, relu）。
 5. 学習率を提案してください。
+6. このタスクに必要な学習ステップ数（total_timesteps）を提案してください（例: 50000, 100000, 200000）。複雑なタスクほど多く設定してください。
 
 # 出力形式（JSONのみ）
 必ず以下のJSON形式のみを出力してください。Markdownのコードブロックは不要です。
@@ -102,6 +103,7 @@ class NetworkArchitectDesigner:
   "net_arch": [64, 64],
   "activation_fn": "tanh",
   "learning_rate": 0.0003,
+  "total_timesteps": 50000,
   "reasoning": "設計の根拠を簡潔に説明"
 }}
 """
@@ -132,6 +134,7 @@ class NetworkArchitectDesigner:
             "net_arch": [64, 64],
             "activation_fn": "tanh",
             "learning_rate": 3e-4,
+            "total_timesteps": 20000,
             "reasoning": "デフォルト構成（パースエラーまたは生成失敗のため）"
         }
     
