@@ -8,26 +8,26 @@ AutoRL-Agentは、人間のAIエンジニアのワークフロー（計画、コ
 
 ```mermaid
 graph TD
-    User[ユーザー目標] --> Manager[AutoRL Manager]
+    User["ユーザー目標"] --> Manager["AutoRL Manager"]
     
     subgraph Brain Layer
-        Planner[Planner<br>(目標分解・再計画)]
-        Coder[Coder<br>(報酬関数生成)]
-        Designer[Network Designer<br>(NW構成・パラメータ設計)]
-        Evaluator[Evaluator<br>(結果分析・評価)]
+        Planner["Planner<br>(目標分解・再計画)"]
+        Coder["Coder<br>(報酬関数生成)"]
+        Designer["Network Designer<br>(NW構成・パラメータ設計)"]
+        Evaluator["Evaluator<br>(結果分析・評価)"]
     end
     
     subgraph Execution Layer
-        Executor[Executor<br>(SB3による学習実行)]
+        Executor["Executor<br>(SB3による学習実行)"]
     end
     
     subgraph Abstraction Layer
-        Adapter[Semantic Adapter<br>(環境情報の意味変換)]
+        Adapter["Semantic Adapter<br>(環境情報の意味変換)"]
     end
     
     subgraph External
-        LLM[LLM API<br>(Gemini / OpenAI)]
-        Sim[Simulator<br>(MuJoCo / Gym)]
+        LLM["LLM API<br>(Gemini / OpenAI)"]
+        Sim["Simulator<br>(MuJoCo / Gym)"]
     end
 
     Manager --> Planner
