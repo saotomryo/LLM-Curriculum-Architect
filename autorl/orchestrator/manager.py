@@ -101,11 +101,12 @@ class AutoRLManager:
             if curriculum:
                 print(f"進捗を復元しました: {len(curriculum)}個のサブゴール")
                 
-                # 失敗状態で中断していた場合、試行回数をリセットして再挑戦できるようにする
+                # 失敗状態で中断していた場合、試行回数を増やして継続する
                 for task in curriculum:
                     if not task.completed and task.attempts >= task.max_attempts:
-                        print(f"タスク '{task.name}' は最大試行回数に達していましたが、再挑戦のためにリセットします。")
-                        task.attempts = 0
+                        print(f"タスク '{task.name}' は最大試行回数に達していました。")
+                        task.max_attempts += 5
+                        print(f"最大試行回数を {task.max_attempts} に増やして再開します。")
         
         # カリキュラムがない場合（初回または読み込み失敗）は新規作成
         if not curriculum:
@@ -236,6 +237,7 @@ class AutoRLManager:
         # 前回のコードと統計情報を読み込む
         previous_code = task.last_attempt_code
         previous_stats = task.last_attempt_stats
+        history = task.history  # 履歴を読み込む
         
         if feedback:
             print(f"適用されるフィードバック:\n{feedback[:100]}...")
@@ -268,7 +270,8 @@ class AutoRLManager:
                 var_descriptions=self.adapter.get_semantics_description(),
                 feedback=feedback,
                 previous_code=previous_code,
-                previous_stats=previous_stats
+                previous_stats=previous_stats,
+                history=history # 履歴を渡す
             )
             
             print("生成された報酬関数:")
@@ -298,13 +301,21 @@ class AutoRLManager:
                 print(f"エラー: 学習中にエラーが発生しました: {e}")
                 feedback = f"学習中にエラーが発生しました: {e}\n報酬関数を修正してください。"
                 task.attempts += 1
-                task.feedback = feedback  # フィードバックを保存
+                task.feedback = feedback
+                
+                # エラー履歴も保存
+                task.history.append({
+                    "attempt": attempt,
+                    "code": reward_code,
+                    "error": str(e),
+                    "success": False
+                })
                 
                 # エラー時も現在のコードを保存して、次回の修正ベースにする
                 task.last_attempt_code = reward_code
                 previous_code = reward_code
                 
-                self._save_progress(curriculum)  # エラー時も進捗保存
+                self._save_progress(curriculum)
                 continue
             
             # 3. 評価
@@ -346,6 +357,18 @@ class AutoRLManager:
                 task.last_attempt_code = None
                 task.last_attempt_stats = None
                 
+                # 履歴にも成功を記録
+                task.history.append({
+                    "attempt": attempt,
+                    "code": reward_code,
+                    "stats": training_stats,
+                    "evaluation": {
+                        "success": True,
+                        "reasoning": evaluation.reasoning,
+                        "suggestions": evaluation.suggestions
+                    }
+                })
+                
                 # 成功状態で進捗を保存
                 self._save_progress(curriculum)
                 
@@ -359,9 +382,22 @@ class AutoRLManager:
                 task.last_attempt_code = reward_code
                 task.last_attempt_stats = training_stats
                 
+                # 履歴に失敗を記録
+                task.history.append({
+                    "attempt": attempt,
+                    "code": reward_code,
+                    "stats": training_stats,
+                    "evaluation": {
+                        "success": False,
+                        "reasoning": evaluation.reasoning,
+                        "suggestions": evaluation.suggestions
+                    }
+                })
+                
                 # ループ内変数も更新
                 previous_code = reward_code
                 previous_stats = training_stats
+                history = task.history
                 
                 # 失敗状態で進捗を保存
                 self._save_progress(curriculum)

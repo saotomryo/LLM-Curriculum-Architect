@@ -31,7 +31,8 @@ class Coder:
         var_descriptions: Dict[str, str],
         feedback: Optional[str] = None,
         previous_code: Optional[str] = None,
-        previous_stats: Optional[Dict[str, Any]] = None
+        previous_stats: Optional[Dict[str, Any]] = None,
+        history: Optional[List[Dict[str, Any]]] = None
     ) -> str:
         """
         報酬関数のコードを生成する。
@@ -41,6 +42,9 @@ class Coder:
             available_vars: 利用可能な変数名のリスト
             var_descriptions: 各変数の説明
             feedback: 前回の試行からのフィードバック（オプション）
+            previous_code: 前回のコード（オプション）
+            previous_stats: 前回の統計（オプション）
+            history: 過去の試行履歴（オプション）
             
         Returns:
             生成された報酬関数のコード
@@ -51,7 +55,8 @@ class Coder:
             var_descriptions,
             feedback,
             previous_code,
-            previous_stats
+            previous_stats,
+            history
         )
         
         try:
@@ -72,8 +77,9 @@ class Coder:
         available_vars: List[str],
         var_descriptions: Dict[str, str],
         feedback: Optional[str],
-        previous_code: Optional[str] = None,
-        previous_stats: Optional[Dict[str, Any]] = None
+        previous_code: Optional[str],
+        previous_stats: Optional[Dict[str, Any]],
+        history: Optional[List[Dict[str, Any]]]
     ) -> str:
         """
         コード生成用のプロンプトを作成する。
@@ -83,6 +89,9 @@ class Coder:
             available_vars: 利用可能な変数
             var_descriptions: 変数の説明
             feedback: フィードバック
+            previous_code: 前回のコード
+            previous_stats: 前回の統計
+            history: 過去の試行履歴
             
         Returns:
             プロンプト文字列
@@ -131,7 +140,25 @@ class Coder:
 {feedback}
 """
 
-        if previous_stats:
+        # 履歴情報の追加
+        if history and len(history) > 0:
+            prompt += "\n# 過去の試行履歴\n"
+            # 直近3回分を表示
+            recent_history = history[-3:]
+            for i, record in enumerate(recent_history, 1):
+                attempt_idx = len(history) - len(recent_history) + i
+                stats = record.get('stats', {})
+                eval_res = record.get('evaluation', {})
+                prompt += f"""
+## 試行 {attempt_idx}
+- 結果: {'成功' if eval_res.get('success') else '失敗'}
+- 平均報酬: {stats.get('mean_reward', 'N/A')}
+- 平均エピソード長: {stats.get('mean_length', 'N/A')}
+- 理由/分析: {eval_res.get('reasoning', 'N/A')[:200]}...
+"""
+            prompt += "\nこれらの履歴を踏まえ、同じ失敗を繰り返さないように改善してください。\n"
+
+        elif previous_stats: # 履歴がない場合は前回の統計を使用
             prompt += f"""
 # 前回の学習統計
 - 平均報酬: {previous_stats.get('mean_reward', 'N/A')}
@@ -141,15 +168,16 @@ class Coder:
 
         if previous_code:
             prompt += f"""
-# 前回の報酬関数コード
+# 直前の報酬関数コード
 以下は前回使用したコードです。これをベースに改善してください。
 ```python
 {previous_code}
 ```
 """
-            prompt += "\n上記のフィードバックと統計情報を考慮して、報酬関数を改善してください。\n"
+            prompt += "\n上記のフィードバックと履歴を考慮して、報酬関数を改善してください。\n"
         
-        if self.feedback_history:
+        # 簡易履歴（テキストのみ、historyがない場合）
+        if not history and self.feedback_history:
             prompt += "\n# 過去のフィードバック履歴\n"
             for i, fb in enumerate(self.feedback_history[-3:], 1):  # 最新3件のみ
                 prompt += f"{i}. {fb}\n"

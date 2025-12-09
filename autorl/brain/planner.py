@@ -25,6 +25,11 @@ class SubGoal:
     user_feedback: Optional[str] = None  # ユーザーからの手動フィードバック
     last_attempt_code: Optional[str] = None  # 前回の報酬関数コード
     last_attempt_stats: Optional[Dict[str, Any]] = None  # 前回の学習統計
+    history: List[Dict[str, Any]] = None  # 過去の試行履歴（コード、統計、評価）
+
+    def __post_init__(self):
+        if self.history is None:
+            self.history = []
 
     def to_dict(self) -> Dict[str, Any]:
         """辞書形式に変換する"""
