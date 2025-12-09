@@ -61,7 +61,7 @@ Google Gemini API用クライアントです。
 
 **コンストラクタ:**
 ```python
-client = GeminiClient(api_key="...", model_name="gemini-2.0-flash-exp")
+client = GeminiClient(api_key="...", model_name="gemini-2.5-flash")
 ```
 
 **メソッド:**
