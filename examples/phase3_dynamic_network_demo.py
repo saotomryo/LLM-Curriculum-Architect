@@ -43,7 +43,7 @@ def get_llm_client():
     """APIキーに基づいてLLMクライアントを取得"""
     if os.getenv("GOOGLE_API_KEY"):
         print("✅ Gemini APIを使用します")
-        return GeminiClient(model="gemini-2.0-flash-exp")
+        return GeminiClient(model="gemini-2.5-flash")
     elif os.getenv("OPENAI_API_KEY"):
         print("✅ OpenAI APIを使用します")
         return OpenAIClient(model="gpt-4o")

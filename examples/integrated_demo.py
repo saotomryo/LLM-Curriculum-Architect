@@ -78,7 +78,7 @@ def main():
     
     # デモ用に学習ステップ数を調整（十分な学習には10000以上推奨ですが、デモの回転率重視で5000に設定）
     # ※ 実際に学習を成功させたい場合は 20000 程度に増やしてください
-    timesteps = 5000
+    timesteps = 100000#5000
     output_dir = "./output/integrated_demo"
     
     manager = AutoRLManager(
