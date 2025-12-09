@@ -233,6 +233,10 @@ class AutoRLManager:
         
         feedback: Optional[str] = "\n\n".join(feedback_parts) if feedback_parts else None
         
+        # 前回のコードと統計情報を読み込む
+        previous_code = task.last_attempt_code
+        previous_stats = task.last_attempt_stats
+        
         if feedback:
             print(f"適用されるフィードバック:\n{feedback[:100]}...")
         
@@ -262,7 +266,9 @@ class AutoRLManager:
                 task_description=task.description,
                 available_vars=self.adapter.get_semantics(),
                 var_descriptions=self.adapter.get_semantics_description(),
-                feedback=feedback
+                feedback=feedback,
+                previous_code=previous_code,
+                previous_stats=previous_stats
             )
             
             print("生成された報酬関数:")
@@ -293,6 +299,11 @@ class AutoRLManager:
                 feedback = f"学習中にエラーが発生しました: {e}\n報酬関数を修正してください。"
                 task.attempts += 1
                 task.feedback = feedback  # フィードバックを保存
+                
+                # エラー時も現在のコードを保存して、次回の修正ベースにする
+                task.last_attempt_code = reward_code
+                previous_code = reward_code
+                
                 self._save_progress(curriculum)  # エラー時も進捗保存
                 continue
             
@@ -330,8 +341,10 @@ class AutoRLManager:
                 checkpoint_path = self.executor.save_checkpoint(f"phase{task.phase}_success")
                 print(f"チェックポイントを保存しました: {checkpoint_path}")
                 
-                # 成功時はフィードバックをクリア
+                # 成功時はフィードバック等をクリア
                 task.feedback = None
+                task.last_attempt_code = None
+                task.last_attempt_stats = None
                 
                 # 成功状態で進捗を保存
                 self._save_progress(curriculum)
@@ -341,8 +354,14 @@ class AutoRLManager:
                 # フィードバックを生成
                 feedback = self.evaluator.create_feedback(evaluation, training_stats)
                 
-                # フィードバックをタスクに保存
+                # 次の試行のために情報を保存
                 task.feedback = feedback
+                task.last_attempt_code = reward_code
+                task.last_attempt_stats = training_stats
+                
+                # ループ内変数も更新
+                previous_code = reward_code
+                previous_stats = training_stats
                 
                 # 失敗状態で進捗を保存
                 self._save_progress(curriculum)

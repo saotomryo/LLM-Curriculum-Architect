@@ -29,7 +29,9 @@ class Coder:
         task_description: str,
         available_vars: List[str],
         var_descriptions: Dict[str, str],
-        feedback: Optional[str] = None
+        feedback: Optional[str] = None,
+        previous_code: Optional[str] = None,
+        previous_stats: Optional[Dict[str, Any]] = None
     ) -> str:
         """
         報酬関数のコードを生成する。
@@ -47,7 +49,9 @@ class Coder:
             task_description,
             available_vars,
             var_descriptions,
-            feedback
+            feedback,
+            previous_code,
+            previous_stats
         )
         
         try:
@@ -67,7 +71,9 @@ class Coder:
         task_description: str,
         available_vars: List[str],
         var_descriptions: Dict[str, str],
-        feedback: Optional[str]
+        feedback: Optional[str],
+        previous_code: Optional[str] = None,
+        previous_stats: Optional[Dict[str, Any]] = None
     ) -> str:
         """
         コード生成用のプロンプトを作成する。
@@ -123,9 +129,25 @@ class Coder:
 
 # 前回の試行からのフィードバック
 {feedback}
-
-上記のフィードバックを考慮して、報酬関数を改善してください。
 """
+
+        if previous_stats:
+            prompt += f"""
+# 前回の学習統計
+- 平均報酬: {previous_stats.get('mean_reward', 'N/A')}
+- 平均エピソード長: {previous_stats.get('mean_length', 'N/A')}
+- エピソード数: {previous_stats.get('num_episodes', 'N/A')}
+"""
+
+        if previous_code:
+            prompt += f"""
+# 前回の報酬関数コード
+以下は前回使用したコードです。これをベースに改善してください。
+```python
+{previous_code}
+```
+"""
+            prompt += "\n上記のフィードバックと統計情報を考慮して、報酬関数を改善してください。\n"
         
         if self.feedback_history:
             prompt += "\n# 過去のフィードバック履歴\n"

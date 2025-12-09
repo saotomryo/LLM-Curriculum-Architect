@@ -23,6 +23,8 @@ class SubGoal:
     max_attempts: int = 5
     feedback: Optional[str] = None  # 前回の試行からのシステムフィードバック
     user_feedback: Optional[str] = None  # ユーザーからの手動フィードバック
+    last_attempt_code: Optional[str] = None  # 前回の報酬関数コード
+    last_attempt_stats: Optional[Dict[str, Any]] = None  # 前回の学習統計
 
     def to_dict(self) -> Dict[str, Any]:
         """辞書形式に変換する"""
