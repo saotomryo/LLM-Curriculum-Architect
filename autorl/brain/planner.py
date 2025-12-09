@@ -71,7 +71,12 @@ class Planner:
         Returns:
             サブゴールのリスト
         """
-        prompt = self._create_planning_prompt(grand_goal, environment_info)
+        # ロボットの特性を分析
+        print("環境情報からロボットの特性を分析しています...")
+        robot_analysis = self.analyze_robot_characteristics(environment_info)
+        print(f"分析結果: {robot_analysis[:100]}...")
+        
+        prompt = self._create_planning_prompt(grand_goal, environment_info, robot_analysis)
         
         try:
             response = self.llm_client.generate_with_json(prompt, temperature=0.3)
@@ -87,10 +92,44 @@ class Planner:
                 phase=1
             )]
     
+    def analyze_robot_characteristics(self, environment_info: Dict[str, Any]) -> str:
+        """
+        環境情報からロボットの特性を分析する。
+        """
+        available_vars = environment_info.get("available_variables", [])
+        var_descriptions = environment_info.get("variable_descriptions", {})
+        
+        prompt = f"""
+あなたはロボット工学と物理シミュレーションの専門家です。
+以下の環境情報（観測変数）から、このロボットの身体的特性と制御の難易度を分析してください。
+
+# 観測変数
+"""
+        for var in available_vars:
+            desc = var_descriptions.get(var, "説明なし")
+            prompt += f"- {var}: {desc}\n"
+            
+        prompt += """
+# 分析要件
+1. このロボットは静的バランス（その場での静止）が可能か、それとも動的バランス（動き続けること）が必要か？
+2. 制御の難易度はどの程度か？
+3. このロボットにとって「自然な状態」とは何か？（例: 直立、ホッピング、歩行など）
+4. 初期の学習フェーズで推奨される簡単なタスクは何か？
+5. 避けるべき「無理なタスク」は何か？
+
+# 出力形式
+分析結果を200文字程度の日本語で簡潔にまとめてください。
+"""
+        try:
+            return self.llm_client.generate(prompt, temperature=0.3)
+        except Exception:
+            return "ロボットの特性分析に失敗しました。"
+
     def _create_planning_prompt(
         self,
         grand_goal: str,
-        environment_info: Dict[str, Any]
+        environment_info: Dict[str, Any],
+        robot_analysis: str
     ) -> str:
         """
         目標分解用のプロンプトを作成する。
@@ -98,6 +137,7 @@ class Planner:
         Args:
             grand_goal: 大きな目標
             environment_info: 環境情報
+            robot_analysis: ロボットの特性分析結果
             
         Returns:
             プロンプト文字列
@@ -108,6 +148,9 @@ class Planner:
         prompt = f"""
 あなたは強化学習のカリキュラム設計の専門家です。
 ユーザーが提示した大きな目標を、段階的に達成可能なサブゴールに分解してください。
+
+# ロボットの特性分析
+{robot_analysis}
 
 # 大きな目標
 {grand_goal}
@@ -122,12 +165,12 @@ class Planner:
         prompt += """
 
 # 要件
-1. 簡単なタスクから難しいタスクへと段階的に進むようにしてください
-   - 例: Phase 1は「転倒せずに生存する」などの非常に基本的な目標から始めることを推奨します。
-   - 【重要】HopperやWalker2dなどのロボットは、構造的に「その場での静止」が非常に困難です（動的バランスが必要）。Phase 1で「静止」を強制せず、「移動しても良いので生存する」ことを目標に設定してください。
-2. 各サブゴールは明確な成功基準を持つべきです
-3. 通常は3-5個のサブゴールに分解してください
-4. 各サブゴールには以下の情報を含めてください:
+1. ロボットの特性分析に基づき、無理のないタスクを設定してください
+2. 簡単なタスクから難しいタスクへと段階的に進むようにしてください
+   - 【重要】上記分析で「静的バランスが困難」とされている場合、Phase 1で「静止」を強制せず、「移動しても良いので生存する」ことを目標に設定してください。
+3. 各サブゴールは明確な成功基準を持つべきです
+4. 通常は3-5個のサブゴールに分解してください
+5. 各サブゴールには以下の情報を含めてください:
    - name: サブゴールの名前
    - description: 詳細な説明
    - success_criteria: 成功と判定する基準
@@ -139,7 +182,7 @@ class Planner:
 {
   "subgoals": [
     {
-      "name": "Phase 1: 基本動作",
+      "name": "Phase 1: ...",
       "description": "...",
       "success_criteria": "...",
       "phase": 1

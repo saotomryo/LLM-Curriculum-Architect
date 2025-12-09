@@ -102,8 +102,14 @@ class AutoRLManager:
                 print(f"進捗を復元しました: {len(curriculum)}個のサブゴール")
                 
                 # 失敗状態で中断していた場合、試行回数を増やして継続する
+                MAX_TOTAL_ATTEMPTS = 20
                 for task in curriculum:
                     if not task.completed and task.attempts >= task.max_attempts:
+                        if task.max_attempts >= MAX_TOTAL_ATTEMPTS:
+                            print(f"タスク '{task.name}' は試行回数の上限({MAX_TOTAL_ATTEMPTS})に達しました。")
+                            print("タスク設定自体が適切でない可能性があります。進捗ファイルを削除して、より簡単なタスク設定からやり直すことを強く推奨します。")
+                            return
+
                         print(f"タスク '{task.name}' は最大試行回数に達していました。")
                         task.max_attempts += 5
                         print(f"最大試行回数を {task.max_attempts} に増やして再開します。")
